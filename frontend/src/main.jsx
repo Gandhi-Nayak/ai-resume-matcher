@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {FileText,ScanSearch,Users,CalendarClock,Download,Upload,ShieldCheck,Sparkles} from 'lucide-react';
 import './style.css';
-import {addConfirmedSkill} from './resume-draft.js';
+import {addConfirmedSkill, tailorExistingResume} from './resume-draft.js';
 const API=import.meta.env.VITE_API_URL?`${import.meta.env.VITE_API_URL.replace(/\/$/,'')}/api`:'/api';
 const authHeaders=()=>({'Authorization':'Bearer '+(sessionStorage.getItem('resumeiq_token')||'')});
 async function post(path,data){const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Request failed');return j;}
@@ -136,17 +136,73 @@ function Generator({onUse}) {
   </section>;
 }
 
+function TailoringReview({tailoring, onConfirm, onOpen}) {
+  if (!tailoring) return null;
+  return <section className="panel">
+    <h3>Job-tailored resume</h3>
+    <h4>Skills added to the Skills section</h4>
+    {tailoring.addedSkills.length ? <ul>{tailoring.addedSkills.map(({skill, evidence}) =>
+      <li key={skill}><strong>{skill}</strong><br/><small>{evidence || 'Confirmed by you'}</small></li>
+    )}</ul> : <p>No skills were added.</p>}
+    {tailoring.missingSkills.length > 0 && <>
+      <h4>Job skills to confirm</h4>
+      <p>Confirm a skill only if you can explain where you used it.</p>
+      <div className="actions">{tailoring.missingSkills.map(skill =>
+        <button key={skill} type="button" className="secondary" onClick={() => onConfirm(skill)}>Confirm and add {skill}</button>
+      )}</div>
+    </>}
+    {onOpen && <>
+      <div className="field"><label htmlFor="match-tailored-draft">Tailored resume preview</label>
+        <textarea id="match-tailored-draft" rows={12} readOnly value={tailoring.draft}/>
+      </div>
+      <button type="button" className="primary" onClick={onOpen}>Review and export in optimizer</button>
+    </>}
+  </section>;
+}
+
 function App(){const [account,setAccount]=useState(sessionStorage.getItem('resumeiq_email')||''),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authMode,setAuthMode]=useState('login'),[rewrites,setRewrites]=useState([]);const [tab,setTab]=useState('match'),[resume,setResume]=useState(''),[jd,setJd]=useState(''),[other,setOther]=useState(''),[result,setResult]=useState(null),[comparison,setComparison]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[roles,setRoles]=useState([{title:'Previous role',start:'2021-01',end:'2022-12'},{title:'Next role',start:'2023-04',end:''}]),[gaps,setGaps]=useState(null);
+const [tailoring, setTailoring] = useState(null);
+const matchTailoring = tailoring?.resume === resume && tailoring?.jd === jd ? tailoring : null;
+function analyzeAndTailor() {
+  run(async () => {
+    const match = await post('/match', {resume, jd});
+    const next = tailorExistingResume(resume, jd);
+    setResult({...match, inputResume: resume, inputJd: jd});
+    setTailoring({...next, resume, jd});
+  });
+}
+function confirmTailoredSkill(skill) {
+  const next = {
+    ...tailoring,
+    draft: addConfirmedSkill(tab === 'optimize' ? draft : tailoring.draft, skill),
+    addedSkills: [...tailoring.addedSkills, {skill}],
+    missingSkills: tailoring.missingSkills.filter(item => item !== skill),
+  };
+  setTailoring(next);
+  if (tab === 'optimize') {
+    setDraft(next.draft);
+    setRewrites([]);
+  }
+}
+function optimizeCurrentDraft() {
+  const source = draft.trim() ? draft : resume;
+  const next = tailorExistingResume(source, jd);
+  setDraft(next.draft);
+  setRewrites([]);
+  const retained = matchTailoring?.addedSkills.filter(({skill}) => !next.addedSkills.some(item => item.skill === skill) && addConfirmedSkill(next.draft, skill) === next.draft) ?? [];
+  setTailoring({...next, addedSkills: [...retained, ...next.addedSkills], resume, jd});
+  return next.draft;
+}
 const authenticate=async()=>{setError('');setBusy(true);try{const result=await post('/auth/'+authMode,{email:authEmail,password:authPassword});sessionStorage.setItem('resumeiq_token',result.access_token);sessionStorage.setItem('resumeiq_email',result.email);setAccount(result.email);setAuthPassword('');}catch(e){setError(e.message)}finally{setBusy(false)}};
 const approveRewrite=(item)=>{const lines=draft.split('\n');const i=item.line-1;if(lines[i]?.trim()===item.original){lines[i]=item.suggested;setDraft(lines.join('\n'));setRewrites(rewrites.filter(x=>x.line!==item.line));}else setError('Resume editor has changed. Regenerate suggestions before applying.');};
 const run=async fn=>{setError('');setBusy(true);try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}};
-const exportAs=async format=>{setError('');try{const r=await fetch(API+'/export',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({text:draft,format})});if(!r.ok)throw new Error('Export failed');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='optimized-resume.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError(e.message)}};
+const exportAs=async format=>{setError('');try{const r=await fetch(API+'/export',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({text:tailorExistingResume(draft, '').draft,format})});if(!r.ok)throw new Error('Export failed');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='optimized-resume.'+format;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError(e.message)}};
 const tabs=[['generate',Sparkles,'AI Resume Builder'],['match',ScanSearch,'JD Matching'],['compare',Users,'Compare Candidates'],['optimize',Sparkles,'Resume Optimizer'],['gaps',CalendarClock,'Career Gaps']];
 if(!account)return <div className="auth-page"><div className="auth-card"><h1>ResumeIQ 2.0</h1><p>Secure workspace · {authMode==='login'?'Sign in':'Create account'}</p>{error&&<p className="error">{error}</p>}<form onSubmit={e=>{e.preventDefault();authenticate()}}><label>Email</label><input type="email" required value={authEmail} onChange={e=>setAuthEmail(e.target.value)}/><label>Password (12+ characters)</label><input type="password" minLength={12} required value={authPassword} onChange={e=>setAuthPassword(e.target.value)}/><button className="primary" disabled={busy}>{busy?'Please wait...':authMode==='login'?'Sign in':'Create account'}</button></form><button className="secondary" onClick={()=>setAuthMode(authMode==='login'?'register':'login')}>{authMode==='login'?'Create an account':'Already registered? Sign in'}</button></div></div>;
 return <div className="app"><aside className="sidebar"><div className="brand"><div className="brand-icon"><FileText size={24}/></div><div><b>ResumeIQ</b><small>Matcher & Optimizer 2.0</small></div></div><p className="nav-label">WORKSPACE</p><nav>{tabs.map(([key,Icon,label])=><button key={key} className={tab===key?'active':''} onClick={()=>{setTab(key);setError('')}}><Icon size={19}/>{label}</button>)}</nav><div className="sidebar-bottom"><ShieldCheck size={20}/><div><b>Evidence-first AI</b><p>No fabricated experience or skills. You approve every change.</p></div></div></aside><main><header><div><span className="eyebrow">AI RESUME INTELLIGENCE</span><h1>{tabs.find(t=>t[0]===tab)[2]}</h1><p className="subtitle">{tab==='generate'?'Create a resume from your confirmed details.':tab==='match'?'Understand how your resume aligns with a target job.':tab==='compare'?'Compare two candidates using the same job description.':tab==='optimize'?'Refine your resume while keeping every claim accurate.':'Identify unexplained periods and document genuine activities.'}</p></div><div><span className="version">v2.0 · {account}</span><button className="secondary" onClick={()=>{sessionStorage.removeItem('resumeiq_token');sessionStorage.removeItem('resumeiq_email');setAccount('')}}>Sign out</button></div></header>{error&&<div className="error" role="alert">{error}</div>}
-{tab==='generate'&&<Generator onUse={(text,target)=>{setResume(text);setDraft(text);setJd(target);setRewrites([]);setResult(null);setTab('optimize')}}/>}{tab==='match'&&<><div className="two-col"><FileField label="Candidate resume" value={resume} onChange={setResume}/><FileField label="Job description" value={jd} onChange={setJd}/></div><button className="primary" disabled={busy||!resume.trim()||!jd.trim()} onClick={()=>run(async()=>setResult(await post('/match',{resume,jd})))}>{busy?'Analyzing...':'Analyze resume'} <ScanSearch size={17}/></button><Score data={result}/></>}
+{tab==='generate'&&<Generator onUse={(text,target)=>{setResume(text);setDraft(text);setJd(target);setRewrites([]);setResult(null);setTailoring(null);setTab('optimize')}}/>}{tab==='match'&&<><div className="two-col"><FileField label="Candidate resume" value={resume} onChange={setResume}/><FileField label="Job description" value={jd} onChange={setJd}/></div><button className="primary" disabled={busy||!resume.trim()||!jd.trim()} onClick={analyzeAndTailor}>{busy?'Analyzing...':'Analyze and tailor resume'} <ScanSearch size={17}/></button><Score data={result?.inputResume === resume && result?.inputJd === jd ? result : null}/><TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill} onOpen={()=>{setDraft(matchTailoring.draft);setRewrites([]);setTab('optimize')}}/></>}
 {tab==='compare'&&<><div className="two-col"><FileField label="Candidate A resume" value={resume} onChange={setResume}/><FileField label="Candidate B resume" value={other} onChange={setOther}/></div><FileField label="Shared job description" value={jd} onChange={setJd}/><button className="primary" disabled={busy||!resume.trim()||!other.trim()||!jd.trim()} onClick={()=>run(async()=>setComparison(await post('/compare',{candidate_a:resume,candidate_b:other,jd})))}>{busy?'Comparing...':'Compare candidates'} <Users size={17}/></button>{comparison&&<><p className="note">{comparison.disclaimer}</p><div className="two-col"><div><h2>Candidate A</h2><Score data={comparison.candidate_a}/></div><div><h2>Candidate B</h2><Score data={comparison.candidate_b}/></div></div></>}</>}
-{tab==='optimize'&&<><div className="two-col"><FileField label="Original resume" value={resume} onChange={v=>{setResume(v);if(!draft)setDraft(v)}}/><FileField label="Target job description (optional for editing)" value={jd} onChange={setJd}/></div><button className="secondary" onClick={()=>{setDraft(resume);setRewrites([]);setError('')}} disabled={!resume.trim()}>Load resume into editor</button>{jd.trim()&&resume.trim()&&<button className="primary" disabled={busy} onClick={()=>run(async()=>{setDraft(resume);setRewrites((await post('/rewrite',{resume,jd})).suggestions)})}>Generate AI-assisted rewrites</button>}{rewrites.length>0&&<section className="tips"><h3>Review suggested line edits</h3>{rewrites.map((item,i)=><div className="suggestion" key={i}><p><b>Original (line {item.line}):</b> {item.original}</p><p><b>Suggested:</b> {item.suggested}</p><small>JD overlap: {item.matched_requirements.join(', ')}</small><div><button className="secondary" onClick={()=>approveRewrite(item)}>Approve and apply</button><button className="secondary" onClick={()=>setRewrites(rewrites.filter(x=>x!==item))}>Reject</button></div></div>)}</section>}{jd.trim()&&resume.trim()&&<button className="secondary" onClick={()=>run(async()=>setResult(await post('/match',{resume,jd})))}>Get evidence-based suggestions</button>}{result&&<section className="tips"><h3>Suggested improvements</h3>{result.suggestions.map((x,i)=><p key={i}>{x}</p>)}</section>}<div className="field"><label>Editable resume — review and approve all changes</label><textarea rows={17} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Load your resume, then edit the content here..."/></div><p className="note">Changes are made by you, not automatically invented by the system. PDF and DOCX preserve text but do not replicate your original resume design.</p><div className="actions"><button className="primary" disabled={!draft.trim()} onClick={()=>exportAs('docx')}><Download size={17}/> Export DOCX</button><button className="secondary" disabled={!draft.trim()} onClick={()=>exportAs('pdf')}><Download size={17}/> Export PDF</button></div></>}
+{tab==='optimize'&&<><div className="two-col"><FileField label="Original resume" value={resume} onChange={v=>{setResume(v);if(!draft)setDraft(v)}}/><FileField label="Target job description (optional for editing)" value={jd} onChange={setJd}/></div><button className="secondary" onClick={()=>{setDraft(tailorExistingResume(resume, '').draft);setTailoring(null);setRewrites([]);setError('')}} disabled={!resume.trim()}>Load resume into editor</button>{(draft.trim()||resume.trim())&&<button className="primary" disabled={busy} onClick={optimizeCurrentDraft}>Structure and tailor current draft</button>}{jd.trim()&&resume.trim()&&<button className="secondary" disabled={busy} onClick={()=>run(async()=>{const text=optimizeCurrentDraft();setRewrites((await post('/rewrite',{resume:text,jd})).suggestions)})}>Generate AI-assisted rewrites</button>}{rewrites.length>0&&<section className="tips"><h3>Review suggested line edits</h3>{rewrites.map((item,i)=><div className="suggestion" key={i}><p><b>Original (line {item.line}):</b> {item.original}</p><p><b>Suggested:</b> {item.suggested}</p><small>JD overlap: {item.matched_requirements.join(', ')}</small><div><button className="secondary" onClick={()=>approveRewrite(item)}>Approve and apply</button><button className="secondary" onClick={()=>setRewrites(rewrites.filter(x=>x!==item))}>Reject</button></div></div>)}</section>}{jd.trim()&&resume.trim()&&<button className="secondary" onClick={()=>run(async()=>setResult(await post('/match',{resume,jd})))}>Get evidence-based suggestions</button>}{result&&<section className="tips"><h3>Suggested improvements</h3>{result.suggestions.map((x,i)=><p key={i}>{x}</p>)}</section>}<TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill}/><div className="field"><label htmlFor="optimized-resume">Editable resume — review and approve all changes</label><textarea id="optimized-resume" rows={17} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Load your resume, then edit the content here..."/></div><p className="note">Review your skills and experience before exporting. PDF and DOCX use the sections and bullets in this draft.</p><div className="actions"><button className="primary" disabled={!draft.trim()} onClick={()=>exportAs('docx')}><Download size={17}/> Export DOCX</button><button className="secondary" disabled={!draft.trim()} onClick={()=>exportAs('pdf')}><Download size={17}/> Export PDF</button></div></>}
 {tab==='gaps'&&<><div className="panel"><h3>Employment timeline</h3><p className="muted">Enter genuine employment dates (YYYY-MM). Blank end date means currently employed.</p>{roles.map((r,i)=><div className="role" key={i}><input aria-label={'Role '+(i+1)} placeholder="Role title" value={r.title} onChange={e=>setRoles(roles.map((x,j)=>i===j?{...x,title:e.target.value}:x))}/><input aria-label="Start month" type="month" value={r.start} onChange={e=>setRoles(roles.map((x,j)=>i===j?{...x,start:e.target.value}:x))}/><input aria-label="End month" type="month" value={r.end} onChange={e=>setRoles(roles.map((x,j)=>i===j?{...x,end:e.target.value}:x))}/><button className="remove" aria-label="Remove role" onClick={()=>setRoles(roles.filter((_,j)=>i!==j))}>×</button></div>)}<button className="secondary" onClick={()=>setRoles([...roles,{title:'',start:'',end:''}])}>+ Add role</button> <button className="primary" disabled={busy} onClick={()=>run(async()=>setGaps((await post('/gaps',{roles})).gaps))}>Check timeline</button></div>{gaps&&<div className="panel"><h3>{gaps.length?'Periods to clarify':'No gaps found between these roles'}</h3>{gaps.map((g,i)=><div className="gap" key={i}><b>{g.start} to {g.end} · {g.months} month(s)</b><p>{g.prompt}</p><textarea rows={3} placeholder="Enter your truthful explanation for your own records..."/></div>)}</div>}</>}
 <footer>Privacy: raw documents are processed in memory; analysis summaries are stored in your account. Use only with consent. Scores are estimates, not hiring decisions.</footer></main></div>}
 createRoot(document.getElementById('root')).render(<App/>);

@@ -145,22 +145,53 @@ def gap_analysis(roles: list[dict]) -> list[dict]:
                          'prompt': 'What did you actually do during this period? Only confirmed activities can be included.'})
     return gaps
 
+RESUME_HEADINGS = frozenset({
+    "PROFESSIONAL SUMMARY", "SKILLS", "EXPERIENCE", "PROJECTS", "EDUCATION",
+    "CERTIFICATIONS", "EDUCATION & CERTIFICATIONS", "ADDITIONAL EXPERIENCE",
+    "ADDITIONAL INFORMATION", "LANGUAGES", "AWARDS", "PUBLICATIONS",
+})
+
+
 def export_docx(text: str) -> bytes:
     doc = Document()
     for line in text.splitlines():
-        doc.add_paragraph(line)
-    out = BytesIO(); doc.save(out)
+        if line in RESUME_HEADINGS:
+            doc.add_heading(line, level=2)
+        elif line.startswith("• "):
+            doc.add_paragraph(line[2:], style="List Bullet")
+        else:
+            doc.add_paragraph(line)
+    out = BytesIO()
+    doc.save(out)
     return out.getvalue()
 
+
 def export_pdf(text: str) -> bytes:
-    out = BytesIO(); c = Canvas(out, pagesize=letter)
-    width, height = letter; y = height - 55
+    out = BytesIO()
+    canvas = Canvas(out, pagesize=letter)
+    width, height = letter
+    y = height - 55
     for line in text.splitlines():
-        for wrapped in simpleSplit(line or ' ', 'Helvetica', 10, width - 100) or [' ']:
+        heading = line in RESUME_HEADINGS
+        bullet = line.startswith("• ")
+        font = "Helvetica-Bold" if heading else "Helvetica"
+        size = 11 if heading else 10
+        indent = 14 if bullet else 0
+        if not line:
+            y -= 7
+            continue
+        wrapped = simpleSplit(line[2:] if bullet else line, font, size, width - 100 - indent)
+        if heading and y < 85:
+            canvas.showPage()
+            y = height - 55
+        for index, part in enumerate(wrapped):
             if y < 55:
-                c.showPage(); y = height - 55
-            c.setFont('Helvetica', 10)
-            c.drawString(50, y, wrapped)
+                canvas.showPage()
+                y = height - 55
+            canvas.setFont(font, size)
+            if bullet and index == 0:
+                canvas.drawString(50, y, "•")
+            canvas.drawString(50 + indent, y, part)
             y -= 15
-        y -= 4
-    c.save(); return out.getvalue()
+    canvas.save()
+    return out.getvalue()

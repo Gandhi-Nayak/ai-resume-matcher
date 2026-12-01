@@ -157,10 +157,106 @@ export function addConfirmedSkill(draft, skill) {
     const summary = sections.findIndex(section => section.startsWith(`${headings.profile}\n`));
     sections.splice(summary + 1, 0, `${headings.skills}\n${skill}`);
   } else {
-    const existing = sections[index].split('\n').slice(1).join(' ').split(/\s*[•,;]\s*/);
+    const existing = sections[index].split('\n').slice(1).join('\n').split(/\s*[\n•,;|]\s*/);
     if (!existing.some(item => item.trim().toLowerCase() === skill.toLowerCase())) {
       sections[index] += ` • ${skill}`;
     }
   }
   return sections.join('\n\n');
+}
+
+const resumeHeadings = {
+  'PROFESSIONAL SUMMARY': /^(?:professional summary|summary|profile|objective|career objective|about me)$/i,
+  SKILLS: /^(?:technical skills|core skills|skills|tools|competencies|core competencies)$/i,
+  EXPERIENCE: /^(?:professional experience|work experience|experience|employment|work history|internships)$/i,
+  PROJECTS: /^(?:selected projects|projects?|portfolio|academic projects?|personal projects?)$/i,
+  EDUCATION: /^(?:education|academic background|qualifications)$/i,
+  CERTIFICATIONS: /^(?:certifications?|licenses|training)$/i,
+  'ADDITIONAL EXPERIENCE': /^(?:additional experience|volunteer experience|volunteering)$/i,
+  'EDUCATION & CERTIFICATIONS': /^education (?:&|and) certifications$/i,
+  'ADDITIONAL INFORMATION': /^(?:additional information|additional details|interests)$/i,
+  LANGUAGES: /^languages$/i,
+  AWARDS: /^(?:honors|awards|honors and awards)$/i,
+  PUBLICATIONS: /^publications$/i,
+};
+const bulletPrefix = /^\s*(?:[-*•▪●◦‣–]|\d+[.)])\s+/;
+const uncertainSkill = /\b(?:no|not|never|without|lack|learning|interested in|exposure to|beginner|familiar with|limited|aspiring|required|preferred|want to|plan to)\b/i;
+const skillEvidenceAction = /\b(?:used|using|built|created|developed|designed|implemented|managed|maintained|deployed|automated|analyzed|tested|configured|administered|worked|wrote|delivered|applied|programmed|trained|queried|integrated|migrated|debugged|proficient|certified)\b/i;
+
+function readResume(text) {
+  const groups = new Map();
+  let current = 'header';
+  const lines = groups.get(current) ?? [];
+  groups.set(current, lines);
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      if (groups.get(current).at(-1)) groups.get(current).push('');
+      continue;
+    }
+    const colon = bulletPrefix.test(line) ? -1 : line.indexOf(':');
+    const label = (colon < 0 ? line : line.slice(0, colon)).trim();
+    const heading = Object.keys(resumeHeadings).find(key => resumeHeadings[key].test(label));
+    if (heading) {
+      current = heading;
+      if (!groups.has(current)) groups.set(current, []);
+      const content = colon < 0 ? '' : line.slice(colon + 1).trim();
+      if (content) groups.get(current).push(content);
+    } else {
+      groups.get(current).push(line);
+    }
+  }
+  if (groups.size === 1 && lines.filter(Boolean).length > 1) {
+    const firstDetail = lines.findIndex((line, index) => index > 0 && (bulletPrefix.test(line) || /^(?:I |we |built |created |developed |managed |worked |used )/i.test(line)));
+    const split = firstDetail > 0 ? firstDetail : lines[1]?.match(/@|https?:|\+?\d[\d ()-]{7,}/) ? 2 : 1;
+    groups.set('EXPERIENCE', lines.splice(split));
+  }
+  return groups;
+}
+
+function tailorBullets(lines, required, section) {
+  const score = line => detectedSkills(line).filter(skill => required.includes(skill)).length;
+  const result = [];
+  const isBullet = line => bulletPrefix.test(line) ||
+    (['EXPERIENCE', 'PROJECTS', 'ADDITIONAL EXPERIENCE'].includes(section) &&
+      /^(?:I |we |built |created |developed |designed |managed |maintained |worked |used |analyzed |implemented |led |tested )/i.test(line));
+  let start = 0;
+  while (start < lines.length) {
+    if (!isBullet(lines[start])) {
+      result.push(lines[start]);
+      start++;
+      continue;
+    }
+    let end = start + 1;
+    while (end < lines.length && isBullet(lines[end])) end++;
+    const bullets = lines.slice(start, end).map(line => line.replace(bulletPrefix, ''));
+    bullets.sort((a, b) => score(b) - score(a));
+    result.push(...bullets.map(line => `• ${writeBullet(line)}`));
+    start = end;
+  }
+  return result.join('\n').trim();
+}
+
+export function tailorExistingResume(resume, jd) {
+  const groups = readResume(resume);
+  const required = detectedSkills(jd);
+  const existing = groups.get('SKILLS') ?? [];
+  const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
+  const evidence = [...groups.entries()].filter(([key]) => !['header', 'SKILLS', 'PROFESSIONAL SUMMARY', 'LANGUAGES'].includes(key))
+    .flatMap(([, lines]) => lines.map(line => line.replace(bulletPrefix, '')))
+    .filter(line => !uncertainSkill.test(line) && skillEvidenceAction.test(line));
+  const additions = required.filter(key => !alreadyListed.includes(key)).map(key => {
+    const line = evidence.find(text => detectedSkills(text).includes(key));
+    return { skill: skillName(key), evidence: line };
+  });
+  const addedSkills = additions.filter(entry => entry.evidence);
+  const missingSkills = additions.filter(entry => !entry.evidence).map(entry => entry.skill);
+  if (addedSkills.length) groups.set('SKILLS', [...existing.join('\n').trim().split('\n').filter(Boolean), addedSkills.map(entry => entry.skill).join(' • ')]);
+  const order = ['header', 'PROFESSIONAL SUMMARY', 'SKILLS', ...[...groups.keys()].filter(key => !['header', 'PROFESSIONAL SUMMARY', 'SKILLS'].includes(key))];
+  const draft = order.flatMap(key => {
+    const content = tailorBullets(groups.get(key) ?? [], required, key);
+    if (!content) return [];
+    return [key === 'header' ? content : `${key}\n${content}`];
+  }).join('\n\n');
+  return { draft, addedSkills, missingSkills };
 }
