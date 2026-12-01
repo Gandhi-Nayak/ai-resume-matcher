@@ -6,6 +6,11 @@ from io import BytesIO
 from typing import Any
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Inches, Pt, RGBColor
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
@@ -152,15 +157,63 @@ RESUME_HEADINGS = frozenset({
 })
 
 
+def resume_rows(text: str):
+    lines = text.strip().splitlines()
+    has_sections = any(line.strip() in RESUME_HEADINGS for line in lines)
+    in_header = has_sections
+    for index, raw_line in enumerate(lines):
+        line = raw_line.strip()
+        if line in RESUME_HEADINGS:
+            in_header = False
+            yield "section", line
+        elif not line:
+            yield "space", ""
+        elif line.startswith("• "):
+            yield "bullet", line[2:]
+        elif in_header:
+            yield ("title" if index == 0 else "contact"), line
+        else:
+            yield "body", line
+
+
 def export_docx(text: str) -> bytes:
     doc = Document()
-    for line in text.splitlines():
-        if line in RESUME_HEADINGS:
-            doc.add_heading(line, level=2)
-        elif line.startswith("• "):
-            doc.add_paragraph(line[2:], style="List Bullet")
+    page = doc.sections[0]
+    page.page_width, page.page_height = Inches(8.5), Inches(11)
+    page.top_margin = page.bottom_margin = Inches(.65)
+    page.left_margin = page.right_margin = Inches(.7)
+    for name in ("Normal", "List Bullet", "Heading 2"):
+        style = doc.styles[name]
+        style.font.name = "Times New Roman"
+        style.font.size = Pt(11)
+        style.font.color.rgb = RGBColor.from_string("17212D")
+        style.paragraph_format.space_after = Pt(3)
+        style.paragraph_format.line_spacing = 1.05
+
+    for kind, line in resume_rows(text):
+        if kind == "section":
+            paragraph = doc.add_heading(line, level=2)
+            border = OxmlElement("w:pBdr")
+            bottom = OxmlElement("w:bottom")
+            for name, value in {"val": "single", "sz": "4", "space": "2", "color": "475569"}.items():
+                bottom.set(qn(f"w:{name}"), value)
+            border.append(bottom)
+            paragraph._p.get_or_add_pPr().append(border)
+        elif kind == "bullet":
+            doc.add_paragraph(line, style="List Bullet")
         else:
-            doc.add_paragraph(line)
+            paragraph = doc.add_paragraph()
+            run = paragraph.add_run(line)
+            if kind in ("title", "contact"):
+                paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                paragraph.paragraph_format.keep_with_next = True
+                if kind == "title":
+                    run.font.size = Pt(22)
+                    run.bold = True
+            elif kind == "space":
+                paragraph.paragraph_format.space_after = Pt(0)
+                paragraph.paragraph_format.line_spacing = Pt(5)
+
     out = BytesIO()
     doc.save(out)
     return out.getvalue()
@@ -170,28 +223,41 @@ def export_pdf(text: str) -> bytes:
     out = BytesIO()
     canvas = Canvas(out, pagesize=letter)
     width, height = letter
+    margin = 50
     y = height - 55
-    for line in text.splitlines():
-        heading = line in RESUME_HEADINGS
-        bullet = line.startswith("• ")
-        font = "Helvetica-Bold" if heading else "Helvetica"
-        size = 11 if heading else 10
-        indent = 14 if bullet else 0
-        if not line:
-            y -= 7
+    for kind, line in resume_rows(text):
+        if kind == "space":
+            y -= 6
             continue
-        wrapped = simpleSplit(line[2:] if bullet else line, font, size, width - 100 - indent)
-        if heading and y < 85:
+
+        heading = kind == "section"
+        centered = kind in ("title", "contact")
+        bullet = kind == "bullet"
+        font = "Times-Bold" if kind in ("section", "title") else "Times-Roman"
+        size = 22 if kind == "title" else 11
+        leading = 27 if kind == "title" else 14
+        indent = 14 if bullet else 0
+        wrapped = simpleSplit(line, font, size, width - 2 * margin - indent)
+        if heading and y - len(wrapped) * leading < 72:
             canvas.showPage()
             y = height - 55
         for index, part in enumerate(wrapped):
-            if y < 55:
+            if y < 52:
                 canvas.showPage()
                 y = height - 55
             canvas.setFont(font, size)
-            if bullet and index == 0:
-                canvas.drawString(50, y, "•")
-            canvas.drawString(50 + indent, y, part)
-            y -= 15
+            canvas.setFillColor(HexColor("#17212d"))
+            if centered:
+                canvas.drawCentredString(width / 2, y, part)
+            else:
+                if bullet and index == 0:
+                    canvas.drawString(margin, y, "•")
+                canvas.drawString(margin + indent, y, part)
+            y -= leading
+        if heading:
+            canvas.setStrokeColor(HexColor("#475569"))
+            canvas.setLineWidth(.5)
+            canvas.line(margin, y + 10, width - margin, y + 10)
+            y -= 3
     canvas.save()
     return out.getvalue()

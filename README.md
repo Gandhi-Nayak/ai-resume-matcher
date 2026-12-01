@@ -105,3 +105,10 @@ API documentation is available at http://localhost:8000/docs in local developmen
 The builder runs a quantized MiniLM model in the browser to rank confirmed candidate details against the target role and job description. It formats relevant details into an editable resume and rewrites common first-person notes as action bullets. The initial model download requires internet access. Generation requires no provider account or API key.
 
 The builder flags recognized job skills for the candidate to confirm. When there is no completed project, it suggests a portfolio project separately. After completing it, the candidate can enter the actual work and results under **Completed projects**. The candidate reviews the draft before transferring it to the optimizer for PDF or DOCX export.
+
+### Resume layout
+
+The optimizer preview and PDF and DOCX exports use a classic single-column
+layout inspired by the [Harvard College Bullet Point Resume Template](https://careerservices.fas.harvard.edu/resources/bullet-point-resume-template/).
+The layout uses the candidate's own text, with a centered name and contact block,
+ruled section headings, and indented accomplishment bullets.

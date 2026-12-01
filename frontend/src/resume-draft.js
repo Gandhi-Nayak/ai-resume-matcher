@@ -260,3 +260,26 @@ export function tailorExistingResume(resume, jd) {
   }).join('\n\n');
   return { draft, addedSkills, missingSkills };
 }
+
+export function resumeTemplateText(text) {
+  return [...readResume(text)].flatMap(([heading, lines]) => {
+    const content = lines.map(line => line.replace(bulletPrefix, '• ')).join('\n').trim();
+    if (!content) return [];
+    return [heading === 'header' ? content : `${heading}\n${content}`];
+  }).join('\n\n');
+}
+
+export function resumeTemplateRows(text) {
+  const lines = text.trim().split(/\r?\n/);
+  let inHeader = lines.some(line => Object.hasOwn(resumeHeadings, line.trim()));
+  return lines.map((raw, index) => {
+    const line = raw.trim();
+    if (Object.hasOwn(resumeHeadings, line)) {
+      inHeader = false;
+      return { kind: 'section', line };
+    }
+    if (!line) return { kind: 'space', line };
+    if (line.startsWith('• ')) return { kind: 'bullet', line: line.slice(2) };
+    return { kind: inHeader ? (index === 0 ? 'title' : 'contact') : 'body', line };
+  });
+}
