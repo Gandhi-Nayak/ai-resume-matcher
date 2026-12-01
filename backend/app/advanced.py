@@ -3,7 +3,7 @@ Optional sentence-transformers are enabled by SEMANTIC_MODEL; no model downloads
 """
 import os, re
 from functools import lru_cache
-from .engine import analyze, evidence, extract_skills, similarity, clean
+from .engine import analyze, evidence, extract_skills, similarity, clean, resume_evidence_lines
 
 @lru_cache(maxsize=1)
 def _model():
@@ -22,6 +22,7 @@ def semantic_score(a: str, b: str):
 
 def advanced_match(resume: str, jd: str):
     result = analyze(resume, jd)
+    resume = '\n'.join(resume_evidence_lines(resume))
     semantic, method = semantic_score(resume, jd)
     coverage = result['skill_coverage']
     result['score'] = round((0.7 * coverage + 0.3 * semantic * 100) if coverage is not None else semantic * 100)
@@ -41,7 +42,7 @@ def rewrite_suggestions(resume: str, jd: str):
         raise ValueError('Resume and job description must each contain at least 20 characters.')
     relevant = set(extract_skills(jd))
     items = []
-    for line_no, line in enumerate(resume.splitlines(), start=1):
+    for line_no, line in enumerate(resume_evidence_lines(resume), start=1):
         original = line.strip()
         if len(original) < 18 or len(original) > 500:
             continue

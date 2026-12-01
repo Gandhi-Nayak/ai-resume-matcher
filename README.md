@@ -119,5 +119,6 @@ After matching a resume or generating a draft, use **Find project ideas** to
 rank independent briefs against the target role, job description and resume
 skills. The browser model ranks public references from providers including
 Gusto, Microsoft, Google and AWS. Choose a time budget to adjust the scope.
-Provider names credit public reference material. Only candidate-entered
-completed work and its actual dates get added to the resume.
+Provider names credit public reference material. Add a structured plan in one click under **Proposed Portfolio Projects**, or
+record completed work with its actual results and optional completion date.
+Matching and rewrites exclude proposed projects from skill evidence.

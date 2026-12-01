@@ -146,11 +146,13 @@ export function addConfirmedSkill(draft, skill) {
   return sections.join('\n\n');
 }
 
+const proposedProjectsHeading = 'PROPOSED PORTFOLIO PROJECTS';
 const resumeHeadings = {
   'PROFESSIONAL SUMMARY': /^(?:professional summary|summary|profile|objective|career objective|about me)$/i,
   SKILLS: /^(?:technical skills|core skills|skills|tools|competencies|core competencies)$/i,
   EXPERIENCE: /^(?:professional experience|work experience|experience|employment|work history|internships)$/i,
   PROJECTS: /^(?:selected projects|projects?|portfolio|academic projects?|personal projects?)$/i,
+  [proposedProjectsHeading]: /^proposed portfolio projects$/i,
   EDUCATION: /^(?:education|academic background|qualifications)$/i,
   CERTIFICATIONS: /^(?:certifications?|licenses|training)$/i,
   'ADDITIONAL EXPERIENCE': /^(?:additional experience|volunteer experience|volunteering)$/i,
@@ -163,7 +165,9 @@ const resumeHeadings = {
 const bulletPrefix = /^\s*(?:[-*•▪●◦‣–]|\d+[.)])\s+/;
 const uncertainSkill = /\b(?:no|not|never|without|lack|learning|interested in|exposure to|beginner|familiar with|limited|aspiring|required|preferred|want to|plan to)\b/i;
 export function candidateSkills(text) {
-  return detectedSkills(cleanLines(text).filter(line => !uncertainSkill.test(line)).join('\n'));
+  const sections = readResume(text);
+  sections.delete(proposedProjectsHeading);
+  return detectedSkills(cleanLines([...sections.values()].flat().join('\n')).filter(line => !uncertainSkill.test(line)).join('\n'));
 }
 const skillEvidenceAction = /\b(?:used|using|built|created|developed|designed|implemented|managed|maintained|deployed|automated|analyzed|tested|configured|administered|worked|wrote|delivered|applied|programmed|trained|queried|integrated|migrated|debugged|proficient|certified)\b/i;
 
@@ -226,7 +230,7 @@ export function tailorExistingResume(resume, jd) {
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
-  const evidence = [...groups.entries()].filter(([key]) => !['header', 'SKILLS', 'PROFESSIONAL SUMMARY', 'LANGUAGES'].includes(key))
+  const evidence = [...groups.entries()].filter(([key]) => !['header', 'SKILLS', 'PROFESSIONAL SUMMARY', 'LANGUAGES', proposedProjectsHeading].includes(key))
     .flatMap(([, lines]) => lines.map(line => line.replace(bulletPrefix, '')))
     .filter(line => !uncertainSkill.test(line) && skillEvidenceAction.test(line));
   const additions = required.filter(key => !alreadyListed.includes(key)).map(key => {
@@ -238,7 +242,8 @@ export function tailorExistingResume(resume, jd) {
   if (addedSkills.length) groups.set('SKILLS', [...existing.join('\n').trim().split('\n').filter(Boolean), addedSkills.map(entry => entry.skill).join(' • ')]);
   const order = ['header', 'PROFESSIONAL SUMMARY', 'SKILLS', ...[...groups.keys()].filter(key => !['header', 'PROFESSIONAL SUMMARY', 'SKILLS'].includes(key))];
   const draft = order.flatMap(key => {
-    const content = tailorBullets(groups.get(key) ?? [], required, key);
+    const lines = groups.get(key) ?? [];
+    const content = key === proposedProjectsHeading ? lines.join('\n').trim() : tailorBullets(lines, required, key);
     if (!content) return [];
     return [key === 'header' ? content : `${key}\n${content}`];
   }).join('\n\n');
@@ -289,4 +294,31 @@ export function appendCompletedProject(draft, title, facts, month) {
   const education = ordered.findIndex(([label]) => label === 'EDUCATION' || label === 'EDUCATION & CERTIFICATIONS');
   ordered.splice(education < 0 ? ordered.length : education, 0, ['PROJECTS', lines]);
   return templateTextFromSections(ordered);
+}
+
+
+export function hasPlannedProject(draft, title) {
+  return (readResume(draft).get(proposedProjectsHeading) ?? []).includes(title);
+}
+
+export function appendPlannedProject(draft, idea) {
+  const sections = readResume(draft);
+  const current = sections.get(proposedProjectsHeading) ?? [];
+  if (current.includes(idea.title)) return draft;
+  const existing = current.join('\n').trimEnd();
+  const lines = existing ? existing.split('\n') : [];
+  if (lines.length) lines.push('');
+  lines.push(idea.title, `• Planned objective: ${idea.core}`, `• Planned scope (${idea.weeks} ${idea.weeks === 1 ? 'week' : 'weeks'}): ${idea.scope}`, `• Planned deliverables: ${idea.output}`);
+  if (idea.known.length) lines.push(`• Planned tools: ${idea.known.join(', ')}.`);
+  sections.set(proposedProjectsHeading, lines);
+  return templateTextFromSections(sections);
+}
+
+
+export function carryPlannedProjects(previous, draft) {
+  const plans = readResume(previous).get(proposedProjectsHeading);
+  if (!plans?.some(Boolean)) return draft;
+  const sections = readResume(draft);
+  sections.set(proposedProjectsHeading, plans);
+  return templateTextFromSections(sections);
 }

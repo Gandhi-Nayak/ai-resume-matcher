@@ -75,6 +75,7 @@ def similarity(a: str, b: str) -> float:
 def analyze(resume: str, jd: str) -> dict[str, Any]:
     if len(clean(resume)) < 20 or len(clean(jd)) < 20:
         raise ValueError('Resume and job description must each contain at least 20 characters.')
+    resume = '\n'.join(resume_evidence_lines(resume))
     required = extract_skills(jd)
     present = extract_skills(resume)
     matched = [s for s in required if s in present]
@@ -150,11 +151,24 @@ def gap_analysis(roles: list[dict]) -> list[dict]:
                          'prompt': 'What did you actually do during this period? Only confirmed activities can be included.'})
     return gaps
 
+PROPOSED_PROJECTS_HEADING = "PROPOSED PORTFOLIO PROJECTS"
 RESUME_HEADINGS = frozenset({
     "PROFESSIONAL SUMMARY", "SKILLS", "EXPERIENCE", "PROJECTS", "EDUCATION",
     "CERTIFICATIONS", "EDUCATION & CERTIFICATIONS", "ADDITIONAL EXPERIENCE",
-    "ADDITIONAL INFORMATION", "LANGUAGES", "AWARDS", "PUBLICATIONS",
+    "ADDITIONAL INFORMATION", "LANGUAGES", "AWARDS", "PUBLICATIONS", PROPOSED_PROJECTS_HEADING,
 })
+
+
+def resume_evidence_lines(text: str) -> list[str]:
+    """Keep line positions while excluding future project plans from evidence."""
+    lines = []
+    in_plan = False
+    for line in text.splitlines():
+        heading = line.strip().rstrip(":").upper()
+        if heading in RESUME_HEADINGS:
+            in_plan = heading == PROPOSED_PROJECTS_HEADING
+        lines.append("" if in_plan else line)
+    return lines
 
 
 def resume_rows(text: str):

@@ -63,7 +63,7 @@ export function recommendProjects({ role, jd, facts, weeks }, semantic) {
     const jobSkills = required.filter(skill => brief.skills.includes(skill));
     const known = brief.skills.filter(skill => confirmed.includes(skill));
     return {
-      title: brief.title, source: brief.source, sourceLabel: brief.sourceLabel, core: brief.core, output: brief.output,
+      title: brief.title, source: brief.source, sourceLabel: brief.sourceLabel, core: brief.core, output: brief.output, weeks,
       score: (brief.topic.test(role) ? 5 : 0) + (brief.topic.test(jd) ? 3 : 0) +
         jobSkills.length * 2 + known.length + (semantic.get(portfolioBriefTexts[index]) ?? 0) * 4,
       known: [...known].sort((a, b) => Number(jobSkills.includes(b)) - Number(jobSkills.includes(a))).slice(0, 4).map(skillName),

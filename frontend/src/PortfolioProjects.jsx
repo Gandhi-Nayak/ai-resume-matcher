@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {hasPlannedProject} from './resume-draft.js';
 import {recommendProjects} from './portfolio-plans.js';
 
-export default function PortfolioProjects({role = '', jd, facts, onAdd}) {
+export default function PortfolioProjects({role = '', jd, facts, onAddPlan, onAdd}) {
   const [weeks, setWeeks] = useState(2);
   const [ideas, setIdeas] = useState([]);
   const [status, setStatus] = useState('');
@@ -69,7 +70,7 @@ export default function PortfolioProjects({role = '', jd, facts, onAdd}) {
 
   return <section className="panel portfolio-planner">
     <h3>Portfolio project ideas</h3>
-    <p>Find projects you can build independently using public resources from companies. Match the work to the role and the time you have.</p>
+    <p>Find projects you can build independently. Add a ready-to-use plan, or record work you have completed.</p>
     <div className="actions">
       <label htmlFor="portfolio-weeks">Time available</label>
       <select id="portfolio-weeks" value={weeks} disabled={Boolean(status)} onChange={event => {
@@ -96,6 +97,10 @@ export default function PortfolioProjects({role = '', jd, facts, onAdd}) {
         {idea.practice.length > 0 && <p><strong>Job skills to practice</strong> · {idea.practice.join(', ')}</p>}
         <div className="actions">
           <a href={idea.source} target="_blank" rel="noreferrer">{idea.sourceLabel}</a>
+          <button className="primary" type="button" disabled={hasPlannedProject(facts, idea.title)} onClick={() => {
+            onAddPlan(idea);
+            setMessage('Project plan added under Proposed Portfolio Projects.');
+          }}>{hasPlannedProject(facts, idea.title) ? 'Plan added' : 'Add project plan to resume'}</button>
           <button className="secondary" type="button" onClick={() => choose(idea)}>Record completed project</button>
         </div>
         {selected === idea.title && <form onSubmit={addProject} className="field">
