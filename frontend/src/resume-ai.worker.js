@@ -1,0 +1,45 @@
+import { env, pipeline } from '@huggingface/transformers';
+import { buildResume, organizeFacts } from './resume-draft.js';
+
+env.allowLocalModels = false;
+env.backends.onnx.wasm.numThreads = 1;
+
+let extractor;
+self.onmessage = async ({ data: input }) => {
+  try {
+    const sections = organizeFacts(input);
+    const lines = [...new Set([...sections.experience, ...sections.projects, ...sections.additional])];
+    const relevance = new Map();
+    if (lines.length > 1) {
+      self.postMessage({ status: 'Loading AI model…' });
+      extractor ??= pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', {
+        revision: '751bff37182d3f1213fa05d7196b954e230abad9',
+        dtype: 'q8',
+        device: 'wasm',
+      });
+      const embed = await extractor;
+      self.postMessage({ status: 'Tailoring your resume to the job…' });
+
+      const jobParts = input.jd.match(/[\s\S]{1,900}/g)?.slice(0, 22) ?? [];
+      const target = await embed([input.role, ...jobParts], { pooling: 'mean', normalize: true });
+      const roleVector = target[0].data;
+      const jobVector = new Float32Array(roleVector.length);
+      for (let index = 0; index < jobParts.length; index++) {
+        target[index + 1].data.forEach((value, dim) => { jobVector[dim] += value / jobParts.length; });
+      }
+      for (let offset = 0; offset < lines.length; offset += 8) {
+        const batch = lines.slice(offset, offset + 8);
+        const vectors = await embed(batch, { pooling: 'mean', normalize: true });
+        batch.forEach((line, index) => {
+          const score = vectors[index].data.reduce((sum, value, dim) =>
+            sum + value * (jobParts.length ? 0.4 * roleVector[dim] + 0.6 * jobVector[dim] : roleVector[dim]), 0);
+          relevance.set(line, score);
+        });
+      }
+    }
+    self.postMessage(buildResume(input, sections, relevance));
+  } catch {
+    extractor = undefined;
+    self.postMessage({ error: 'Could not run the local AI model. Check your connection and retry in a current browser.' });
+  }
+};

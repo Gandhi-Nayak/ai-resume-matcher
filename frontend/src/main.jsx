@@ -1,14 +1,141 @@
-import React,{useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {FileText,ScanSearch,Users,CalendarClock,Download,Upload,ShieldCheck,Sparkles} from 'lucide-react';
 import './style.css';
+import {addConfirmedSkill} from './resume-draft.js';
 const API=import.meta.env.VITE_API_URL?`${import.meta.env.VITE_API_URL.replace(/\/$/,'')}/api`:'/api';
 const authHeaders=()=>({'Authorization':'Bearer '+(sessionStorage.getItem('resumeiq_token')||'')});
 async function post(path,data){const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw new Error(typeof j.detail==='string'?j.detail:'Request failed');return j;}
 async function parseFile(file){const body=new FormData();body.append('file',file);const r=await fetch(API+'/parse',{method:'POST',headers:authHeaders(),body});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not read file');return j.text;}
 function FileField({label,value,onChange}){const [busy,setBusy]=useState(false);return <div className="field"><div className="field-top"><label>{label}</label><label className="upload"><Upload size={15}/>{busy?'Reading...':'Upload PDF / DOCX / TXT'}<input type="file" accept=".pdf,.docx,.txt" disabled={busy} onChange={async e=>{if(!e.target.files[0])return;setBusy(true);try{onChange(await parseFile(e.target.files[0]));}catch(err){alert(err.message)}finally{setBusy(false);e.target.value='';}}}/></label></div><textarea placeholder={'Paste '+label.toLowerCase()+' here, or upload a file...'} value={value} onChange={e=>onChange(e.target.value)} rows={9}/><small>{value.length.toLocaleString()} characters</small></div>}
 function Score({data}){if(!data)return null;return <div className="results"><div className="score-row"><div className="score-ring" style={{'--score':data.score+'%'}}><strong>{data.score}%</strong></div><div><h3>Job relevance indicator</h3><p>{data.score_label}</p><p>Detected skill coverage: <b>{data.skill_coverage===null?'Not measurable':data.skill_coverage+'%'}</b> · Text similarity: <b>{data.text_similarity}%</b></p></div></div><div className="two-col"><section><h3>Matched skills ({data.matched_skills.length})</h3>{data.matched_skills.length?data.matched_skills.map(x=><div className="skill-evidence" key={x.skill}><span className="pill good">{x.skill}</span><p>{x.evidence||'Mentioned in resume'}</p></div>):<p className="muted">No recognized overlapping skills.</p>}</section><section><h3>Missing or unverified skills ({data.missing_skills.length})</h3><div className="pills">{data.missing_skills.map(s=><span className="pill warn" key={s}>{s}</span>)}</div><p className="muted">Not found in the uploaded resume; absence of evidence is not proof of no experience.</p></section></div><section><h3>Improvement suggestions</h3>{data.suggestions.map((s,i)=><p key={i} className="suggestion">{s}</p>)}</section><details><summary>How the score is calculated</summary><p>{data.methodology}</p></details></div>}
-function Generator({onUse}){const [role,R]=useState(''),[facts,F]=useState(''),[jd,J]=useState(''),[prefs,P]=useState(''),[consent,C]=useState(false),[draft,D]=useState(''),[questions,Q]=useState([]),[busy,B]=useState(false),[error,E]=useState(''),[approved,A]=useState(false);return <section className="panel"><form onSubmit={async e=>{e.preventDefault();B(true);E('');A(false);D('');Q([]);try{const r=await post('/generate',{target_role:role,facts,jd,preferences:prefs,consent});D(r.resume);Q(r.questions)}catch(e){E(e.message)}finally{B(false)}}}><div className="field"><label>Target job role</label><input required value={role} onChange={e=>R(e.target.value)}/><label>Confirmed candidate details (skills, employment, dates, education, projects, certifications)</label><textarea required rows={10} value={facts} onChange={e=>F(e.target.value)}/><label>Job description (optional)</label><textarea rows={6} value={jd} onChange={e=>J(e.target.value)}/><label>Style, length and other preferences</label><textarea rows={3} value={prefs} onChange={e=>P(e.target.value)}/><label><input type="checkbox" checked={consent} onChange={e=>C(e.target.checked)}/> I consent to sending these details to the configured OpenAI service. Avoid unnecessary personal information.</label></div><button className="primary" disabled={busy||!consent}>{busy?'Generating...':'Generate AI resume'}</button></form>{error&&<p className="error">{error}</p>}{draft&&<div className="field"><h3>Review generated draft</h3>{questions.map((q,i)=><p key={i}>{q}</p>)}<textarea rows={22} value={draft} onChange={e=>{D(e.target.value);A(false)}}/><label><input type="checkbox" checked={approved} onChange={e=>A(e.target.checked)}/> I have verified the factual claims in this draft.</label><button className="primary" disabled={!approved} onClick={()=>onUse(draft,jd)}>Open in optimizer and export</button></div>}</section>}
+function Generator({onUse}) {
+  const [role, setRole] = useState('');
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [skills, setSkills] = useState('');
+  const [projects, setProjects] = useState('');
+  const [education, setEducation] = useState('');
+  const [facts, setFacts] = useState('');
+  const [jd, setJd] = useState('');
+  const [layout, setLayout] = useState('full');
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState('');
+  const [draftJob, setDraftJob] = useState('');
+  const [missingSkills, setMissingSkills] = useState([]);
+  const [projectIdea, setProjectIdea] = useState(null);
+  const [approved, setApproved] = useState(false);
+  const worker = useRef(null);
+
+  useEffect(() => () => worker.current?.terminate(), []);
+
+  function generate(event) {
+    event.preventDefault();
+    setApproved(false);
+    setDraft('');
+    setMissingSkills([]);
+    setProjectIdea(null);
+    setError('');
+    setStatus('Loading AI model…');
+    setDraftJob(jd.trim());
+    const fail = (message) => {
+      worker.current?.terminate();
+      worker.current = null;
+      setError(message);
+      setStatus('');
+    };
+    try {
+      worker.current ??= new Worker(new URL('./resume-ai.worker.js', import.meta.url), {type: 'module'});
+      worker.current.onerror = () => fail('Could not start the local AI model. Try again in a current browser.');
+      worker.current.onmessage = ({data}) => {
+        if (data.error) {
+          fail(data.error);
+        } else if (data.draft) {
+          setDraft(data.draft);
+          setMissingSkills(data.missingSkills);
+          setProjectIdea(data.projectIdea);
+          setStatus('');
+        } else {
+          setStatus(data.status);
+        }
+      };
+      worker.current.postMessage({
+        role: role.trim(), facts: facts.trim(), jd: jd.trim(), layout,
+        name: name.trim(), contact: contact.trim(), skills: skills.trim(),
+        projects: projects.trim(), education: education.trim(),
+      });
+    } catch {
+      fail('This browser could not start the local AI model.');
+    }
+  }
+
+  return <section className="panel">
+    <form onSubmit={generate}>
+      <fieldset disabled={Boolean(status)} style={{border: 0, margin: 0, padding: 0, minWidth: 0}}>
+        <div className="field">
+          <label htmlFor="ai-role">Target job role</label>
+          <input id="ai-role" required maxLength={200} value={role} onChange={e => setRole(e.target.value)}/>
+          <label htmlFor="ai-jd">Job description (optional)</label>
+          <textarea id="ai-jd" rows={6} maxLength={20000} value={jd} onChange={e => setJd(e.target.value)}/>
+          <div className="two-col">
+            <div className="field">
+              <label htmlFor="ai-name">Name (optional)</label>
+              <input id="ai-name" maxLength={120} value={name} onChange={e => setName(e.target.value)}/>
+            </div>
+            <div className="field">
+              <label htmlFor="ai-contact">Contact information (optional)</label>
+              <input id="ai-contact" maxLength={300} value={contact} onChange={e => setContact(e.target.value)} placeholder="City, email, portfolio"/>
+            </div>
+          </div>
+          <label htmlFor="ai-facts">Experience and accomplishments</label>
+          <textarea id="ai-facts" rows={7} maxLength={16000} value={facts} onChange={e => setFacts(e.target.value)} placeholder="Use Role | Employer | Dates on one line, then add duties and results on separate lines."/>
+          <label htmlFor="ai-skills">Skills you can demonstrate</label>
+          <textarea id="ai-skills" rows={2} maxLength={2000} value={skills} onChange={e => setSkills(e.target.value)} placeholder="Separate skills with commas or line breaks"/>
+          <label htmlFor="ai-projects">Completed projects</label>
+          <textarea id="ai-projects" rows={4} maxLength={8000} value={projects} onChange={e => setProjects(e.target.value)} placeholder="Start with Project title: what you built. Add tools and results on the following lines."/>
+          <label htmlFor="ai-education">Education and certifications</label>
+          <textarea id="ai-education" rows={3} maxLength={4000} value={education} onChange={e => setEducation(e.target.value)}/>
+          <label htmlFor="ai-layout">Draft length</label>
+          <select id="ai-layout" value={layout} onChange={e => setLayout(e.target.value)}>
+            <option value="full">All details</option>
+            <option value="short">Concise</option>
+          </select>
+        </div>
+        <p className="muted">The builder rewrites and organizes your details for the target job. Relevance ranking runs on this device and may download a model on first use. Your entries stay in this browser while the draft is built.</p>
+        <button className="primary" disabled={!role.trim() || ![facts, skills, projects, education].some(value => value.trim())}>Generate AI resume</button>
+      </fieldset>
+    </form>
+    {status && <p role="status">{status}</p>}
+    {error && <p className="error" role="alert">{error}</p>}
+    {missingSkills.length > 0 && <div className="field">
+      <h3>Job skills to verify</h3>
+      <p className="muted">Add a skill only if you already have it and can explain where you used it.</p>
+      <div className="chips">{missingSkills.map(skill =>
+        <button className="secondary" key={skill} type="button" onClick={() => {
+          setDraft(current => addConfirmedSkill(current, skill));
+          setMissingSkills(current => current.filter(item => item !== skill));
+          setApproved(false);
+        }}>Confirm and add {skill}</button>
+      )}</div>
+    </div>}
+    {projectIdea && <div className="field">
+      <h3>Suggested portfolio project</h3>
+      <strong>{projectIdea.title}</strong>
+      <p>{projectIdea.brief}</p>
+      {projectIdea.tools.length > 0 && <p>Use skills you already have · {projectIdea.tools.join(', ')}</p>}
+      {projectIdea.practice.length > 0 && <p>Optional skills to practice · {projectIdea.practice.join(', ')}</p>}
+      <p className="muted">After completing the project, enter what you built and your results under Completed projects and regenerate.</p>
+    </div>}
+    {draft && <div className="field">
+      <label htmlFor="ai-draft">Review generated draft</label>
+      <textarea id="ai-draft" rows={22} value={draft} onChange={e => {setDraft(e.target.value); setApproved(false)}}/>
+      <label><input type="checkbox" checked={approved} onChange={e => setApproved(e.target.checked)}/> I have verified the factual claims in this draft.</label>
+      <button className="primary" disabled={!approved} onClick={() => onUse(draft, draftJob)}>Open in optimizer and export</button>
+    </div>}
+  </section>;
+}
+
 function App(){const [account,setAccount]=useState(sessionStorage.getItem('resumeiq_email')||''),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authMode,setAuthMode]=useState('login'),[rewrites,setRewrites]=useState([]);const [tab,setTab]=useState('match'),[resume,setResume]=useState(''),[jd,setJd]=useState(''),[other,setOther]=useState(''),[result,setResult]=useState(null),[comparison,setComparison]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[roles,setRoles]=useState([{title:'Previous role',start:'2021-01',end:'2022-12'},{title:'Next role',start:'2023-04',end:''}]),[gaps,setGaps]=useState(null);
 const authenticate=async()=>{setError('');setBusy(true);try{const result=await post('/auth/'+authMode,{email:authEmail,password:authPassword});sessionStorage.setItem('resumeiq_token',result.access_token);sessionStorage.setItem('resumeiq_email',result.email);setAccount(result.email);setAuthPassword('');}catch(e){setError(e.message)}finally{setBusy(false)}};
 const approveRewrite=(item)=>{const lines=draft.split('\n');const i=item.line-1;if(lines[i]?.trim()===item.original){lines[i]=item.suggested;setDraft(lines.join('\n'));setRewrites(rewrites.filter(x=>x.line!==item.line));}else setError('Resume editor has changed. Regenerate suggestions before applying.');};

@@ -1,0 +1,166 @@
+import skillAliases from './resume-skills.json';
+
+const displayNames = {
+  aws: 'AWS', gcp: 'GCP', azure: 'Azure', sql: 'SQL', postgresql: 'PostgreSQL',
+  mysql: 'MySQL', mongodb: 'MongoDB', javascript: 'JavaScript', typescript: 'TypeScript',
+  'node.js': 'Node.js', 'power bi': 'Power BI', 'rest api': 'REST APIs', 'ci/cd': 'CI/CD',
+  nlp: 'NLP', rbac: 'RBAC', iam: 'IAM', mfa: 'MFA', siem: 'SIEM', html: 'HTML',
+  css: 'CSS', 'c++': 'C++', 'c#': 'C#', '.net': '.NET', github: 'GitHub',
+  'github actions': 'GitHub Actions', pytorch: 'PyTorch', tensorflow: 'TensorFlow',
+  fastapi: 'FastAPI', 'scikit-learn': 'scikit-learn', numpy: 'NumPy',
+};
+const skillName = key => displayNames[key] ?? key[0].toUpperCase() + key.slice(1);
+const skillPatterns = Object.entries(skillAliases).map(([key, aliases]) => [
+  key,
+  new RegExp(`(?<![\\w+#.])(?:${aliases.map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\w+#])`, 'i'),
+]);
+const negativeClaim = /\b(?:no experience|no knowledge|never used|not familiar|not proficient|want to learn|planning to learn|haven.t used|have not used|unfamiliar)\b/i;
+const unique = values => [...new Set(values)];
+export const cleanLines = text => unique(text.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•]|\d+\.)\s+/, '').trim()).filter(Boolean));
+const detectedSkills = text => skillPatterns.filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
+
+const headings = {
+  profile: 'PROFESSIONAL SUMMARY', skills: 'SKILLS', experience: 'EXPERIENCE',
+  projects: 'PROJECTS', education: 'EDUCATION & CERTIFICATIONS', additional: 'ADDITIONAL EXPERIENCE',
+};
+const sectionLabels = {
+  experience: /^(?:work experience|experience|employment|work history)$/i,
+  projects: /^(?:projects?|portfolio|academic projects?|personal projects?)$/i,
+  education: /^(?:education|certifications?|training|qualifications)$/i,
+  skills: /^(?:technical skills|core skills|skills|tools)$/i,
+  additional: /^(?:additional details|additional experience|other experience)$/i,
+};
+
+export function organizeFacts({ facts, skills = '', projects = '', education = '' }) {
+  const sections = { skills: cleanLines(skills), experience: [], projects: cleanLines(projects), education: cleanLines(education), additional: [] };
+  let activeSection;
+  for (const line of cleanLines(facts)) {
+    if (negativeClaim.test(line)) continue;
+    const [label, ...content] = line.split(':');
+    const labeled = Object.keys(sectionLabels).find(key => sectionLabels[key].test(label.trim()));
+    if (labeled) {
+      activeSection = labeled;
+      if (content.join(':').trim()) sections[labeled].push(content.join(':').trim());
+      continue;
+    }
+    let inferred = 'experience';
+    if (/\b(?:degree|bachelor|master|diploma|graduated|certified|certification|university|college)\b/i.test(line) && !/\b(?:built|created|developed|worked|led)\b/i.test(line)) inferred = 'education';
+    if (/\b(?:project|prototype|capstone|portfolio)\b/i.test(line)) inferred = 'projects';
+    if (/^(?:interests?|hobbies?)\s*:/i.test(line)) inferred = 'additional';
+    sections[activeSection ?? inferred].push(line);
+  }
+  for (const key of Object.keys(sections)) {
+    sections[key] = unique(sections[key].filter(line => !negativeClaim.test(line)));
+  }
+  return sections;
+}
+
+const rewrites = [
+  [/^(?:was |were )?responsible for managing\b/i, 'Managed'],
+  [/^(?:was |were )?responsible for maintaining\b/i, 'Maintained'],
+  [/^(?:was |were )?responsible for developing\b/i, 'Developed'],
+  [/^(?:was |were )?responsible for creating\b/i, 'Created'],
+  [/^(?:in charge of|responsible for) tracking\b/i, 'Tracked'],
+  [/^did (?:the )?testing (?:for|of)\b/i, 'Tested'],
+  [/^did (?:the )?analysis (?:for|of|on)\b/i, 'Analyzed'],
+  [/^(?:made|put together)\b/i, 'Created'],
+  [/^used (.+?) (?:in order )?to (analyze|build|create|develop|design|track|test|manage|visualize)\b(.*?)[.!]?$/i, (_, tool, verb, rest) => `${({analyze: 'Analyzed', build: 'Built', create: 'Created', develop: 'Developed', design: 'Designed', track: 'Tracked', test: 'Tested', manage: 'Managed', visualize: 'Visualized'})[verb.toLowerCase()]}${rest} using ${tool}`],
+];
+function writeBullet(line) {
+  let text = line.replace(/^(?:I|we)\s+/i, '').replace(/^helped (?:to )?/i, 'Helped ');
+  for (const [pattern, replacement] of rewrites) {
+    if (pattern.test(text)) {
+      text = text.replace(pattern, replacement);
+      break;
+    }
+  }
+  text = text[0].toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+function formatEvidence(key, lines, rank, concise) {
+  const groups = [{ title: '', details: [] }];
+  for (const line of lines) {
+    const project = key === 'projects' && line.match(/^([^:]{2,90}):\s+(.+)$/);
+    if (project) {
+      groups.push({ title: project[1], details: [project[2]] });
+    } else if (key === 'experience' && /\S\s+\|\s+\S/.test(line)) {
+      groups.push({ title: line, details: [] });
+    } else {
+      groups.at(-1).details.push(line);
+    }
+  }
+  return groups.flatMap(({ title, details }) => {
+    const ordered = key === 'education' ? details : rank(details);
+    return [title, ...(concise ? ordered.slice(0, 4) : ordered).map(line => `• ${writeBullet(line.replace(/^\s+/, ''))}`)].filter(Boolean);
+  }).join('\n');
+}
+
+const portfolioPlans = [
+  { pattern: /data|analyt|business intelligence|reporting|machine learning/i, title: 'Decision Support Dashboard', brief: 'Choose a public dataset and answer a question relevant to the role. Clean the data, define useful measures, and build a dashboard with a short explanation of your findings.' },
+  { pattern: /front.end|design|user experience|\bux\b|\bui\b/i, title: 'Accessible Workflow Prototype', brief: 'Prototype a workflow mentioned in the job description. Test its main tasks and document accessibility decisions and improvements.' },
+  { pattern: /developer|engineer|software|\bapi\b|web|full.stack/i, title: 'Workflow Automation Demo', brief: 'Build a small application that handles one workflow from the job description. Include input validation, tests, and instructions for running the demo.' },
+  { pattern: /marketing|content|sales|growth/i, title: 'Campaign Measurement Case Study', brief: 'Define an audience and a campaign goal. Create a sample campaign and show how you would measure results with public or synthetic data.' },
+];
+
+function portfolioIdea(role, jd, matched, known, missing) {
+  const plan = portfolioPlans.find(item => item.pattern.test(role))
+    ?? portfolioPlans.find(item => item.pattern.test(jd));
+  return {
+    title: plan?.title ?? `${role} Portfolio Case Study`,
+    brief: plan?.brief ?? 'Choose one responsibility from the job description, create a sample deliverable, and document your process and what you learned.',
+    tools: (matched.length ? matched : known).slice(0, 3).map(skillName),
+    practice: missing.slice(0, 2).map(skillName),
+  };
+}
+
+export function buildResume(input, sections, relevance) {
+  const { role, jd, layout, name, contact } = input;
+  const requirements = detectedSkills(`${role}\n${jd}`);
+  const confirmed = unique(detectedSkills(Object.values(sections).flat().join('\n')));
+  const matched = requirements.filter(key => confirmed.includes(key));
+  const missing = requirements.filter(key => !confirmed.includes(key));
+  const explicit = sections.skills.flatMap(line => line.split(/[,;|]/).map(value => value.trim()).filter(Boolean));
+  const skills = unique([
+    ...matched.map(skillName),
+    ...confirmed.filter(key => !matched.includes(key)).map(skillName),
+    ...explicit.filter(value => !detectedSkills(value).some(key => skillAliases[key].some(alias => alias.toLowerCase() === value.toLowerCase()))),
+  ]);
+  const rank = lines => [...lines].sort((a, b) => (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0));
+  const relevantExperience = Math.max(...sections.experience.map(line => relevance.get(line) ?? 0), 0);
+  const relevantProject = Math.max(...sections.projects.map(line => relevance.get(line) ?? 0), 0);
+  const evidenceOrder = relevantProject > relevantExperience ? ['projects', 'experience'] : ['experience', 'projects'];
+  const summarySkills = (matched.length ? matched : confirmed).slice(0, 4).map(skillName);
+  const evidence = rank([...sections.experience.filter(line => !/\s\|\s/.test(line)), ...sections.projects])[0];
+  const summary = [
+    `Candidate for ${role} roles${summarySkills.length ? ` with skills in ${summarySkills.join(', ')}` : ''}.`,
+    evidence ? writeBullet(evidence.replace(/^[^:]{2,90}:\s+(?=I\s|we\s|built\b|used\b|developed\b|created\b)/i, '')) : '',
+  ].filter(Boolean).join(' ');
+  const header = [name, contact].filter(Boolean).join('\n');
+  const resume = [header, `${headings.profile}\n${summary}`].filter(Boolean);
+  if (skills.length) resume.push(`${headings.skills}\n${skills.join(' • ')}`);
+  for (const key of [...evidenceOrder, 'education', 'additional']) {
+    const content = formatEvidence(key, sections[key], rank, layout === 'short');
+    if (content) resume.push(`${headings[key]}\n${content}`);
+  }
+  return {
+    draft: resume.join('\n\n'),
+    missingSkills: missing.map(skillName),
+    projectIdea: sections.projects.length ? null : portfolioIdea(role, jd, matched, confirmed, missing),
+  };
+}
+
+export function addConfirmedSkill(draft, skill) {
+  const sections = draft.split(/\n\n+/);
+  const index = sections.findIndex(section => section.startsWith(`${headings.skills}\n`));
+  if (index < 0) {
+    const summary = sections.findIndex(section => section.startsWith(`${headings.profile}\n`));
+    sections.splice(summary + 1, 0, `${headings.skills}\n${skill}`);
+  } else {
+    const existing = sections[index].split('\n').slice(1).join(' ').split(/\s*[•,;]\s*/);
+    if (!existing.some(item => item.trim().toLowerCase() === skill.toLowerCase())) {
+      sections[index] += ` • ${skill}`;
+    }
+  }
+  return sections.join('\n\n');
+}

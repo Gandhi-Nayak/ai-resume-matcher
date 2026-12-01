@@ -1,0 +1,258 @@
+{
+  "python": [
+    "python"
+  ],
+  "java": [
+    "java"
+  ],
+  "javascript": [
+    "javascript",
+    "js"
+  ],
+  "typescript": [
+    "typescript"
+  ],
+  "react": [
+    "react",
+    "react.js"
+  ],
+  "node.js": [
+    "node.js",
+    "nodejs"
+  ],
+  "fastapi": [
+    "fastapi"
+  ],
+  "django": [
+    "django"
+  ],
+  "sql": [
+    "sql"
+  ],
+  "postgresql": [
+    "postgresql",
+    "postgres"
+  ],
+  "mysql": [
+    "mysql"
+  ],
+  "mongodb": [
+    "mongodb"
+  ],
+  "aws": [
+    "aws",
+    "amazon web services"
+  ],
+  "azure": [
+    "azure",
+    "microsoft azure"
+  ],
+  "gcp": [
+    "gcp",
+    "google cloud"
+  ],
+  "docker": [
+    "docker"
+  ],
+  "kubernetes": [
+    "kubernetes",
+    "k8s"
+  ],
+  "terraform": [
+    "terraform"
+  ],
+  "ansible": [
+    "ansible"
+  ],
+  "jenkins": [
+    "jenkins"
+  ],
+  "github actions": [
+    "github actions"
+  ],
+  "git": [
+    "git"
+  ],
+  "linux": [
+    "linux"
+  ],
+  "ci/cd": [
+    "ci/cd",
+    "continuous integration"
+  ],
+  "devops": [
+    "devops"
+  ],
+  "machine learning": [
+    "machine learning"
+  ],
+  "nlp": [
+    "nlp",
+    "natural language processing"
+  ],
+  "pytorch": [
+    "pytorch"
+  ],
+  "tensorflow": [
+    "tensorflow"
+  ],
+  "scikit-learn": [
+    "scikit-learn",
+    "sklearn"
+  ],
+  "pandas": [
+    "pandas"
+  ],
+  "numpy": [
+    "numpy"
+  ],
+  "power bi": [
+    "power bi"
+  ],
+  "tableau": [
+    "tableau"
+  ],
+  "excel": [
+    "excel"
+  ],
+  "rest api": [
+    "rest api",
+    "restful"
+  ],
+  "microservices": [
+    "microservices"
+  ],
+  "agile": [
+    "agile"
+  ],
+  "scrum": [
+    "scrum"
+  ],
+  "security": [
+    "security"
+  ],
+  "iam": [
+    "iam",
+    "identity and access management"
+  ],
+  "entra id": [
+    "entra id",
+    "azure active directory",
+    "azure ad"
+  ],
+  "rbac": [
+    "rbac"
+  ],
+  "mfa": [
+    "mfa",
+    "multi-factor authentication"
+  ],
+  "conditional access": [
+    "conditional access"
+  ],
+  "microsoft defender": [
+    "microsoft defender",
+    "defender for cloud"
+  ],
+  "sentinel": [
+    "microsoft sentinel",
+    "azure sentinel"
+  ],
+  "siem": [
+    "siem"
+  ],
+  "incident response": [
+    "incident response"
+  ],
+  "vulnerability management": [
+    "vulnerability management"
+  ],
+  "compliance": [
+    "compliance"
+  ],
+  "iso 27001": [
+    "iso 27001"
+  ],
+  "soc 2": [
+    "soc 2"
+  ],
+  "networking": [
+    "networking"
+  ],
+  "firewalls": [
+    "firewall",
+    "firewalls"
+  ],
+  "communication": [
+    "communication"
+  ],
+  "leadership": [
+    "leadership"
+  ],
+  "figma": [
+    "figma"
+  ],
+  "user research": [
+    "user research",
+    "ux research"
+  ],
+  "wireframing": [
+    "wireframing",
+    "wireframes"
+  ],
+  "data visualization": [
+    "data visualization",
+    "data visualisation"
+  ],
+  "data analysis": [
+    "data analysis"
+  ],
+  "statistics": [
+    "statistics",
+    "statistical analysis"
+  ],
+  "customer support": [
+    "customer support",
+    "customer service"
+  ],
+  "project management": [
+    "project management"
+  ],
+  "stakeholder management": [
+    "stakeholder management"
+  ],
+  "financial modeling": [
+    "financial modeling",
+    "financial modelling"
+  ],
+  "unit testing": [
+    "unit testing",
+    "unit tests"
+  ],
+  "accessibility": [
+    "accessibility",
+    "wcag"
+  ],
+  "html": [
+    "html"
+  ],
+  "css": [
+    "css"
+  ],
+  "c++": [
+    "c++"
+  ],
+  "c#": [
+    "c#"
+  ],
+  ".net": [
+    ".net",
+    "dotnet"
+  ],
+  "go": [
+    "golang"
+  ],
+  "rust": [
+    "rust"
+  ]
+}

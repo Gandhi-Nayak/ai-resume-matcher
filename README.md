@@ -19,7 +19,7 @@ In another terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci --onnxruntime-node-install-cuda=skip
 npm run dev
 ```
 
@@ -37,81 +37,14 @@ Open http://localhost:8080. The Compose setup uses PostgreSQL with a persistent 
 
 ## Deploy the app with Vercel
 
-The existing Compose stack cannot be deployed as-is to Vercel: Vercel hosts the Vite frontend, while this FastAPI backend needs a Docker-capable host and persistent PostgreSQL needs a managed database. The steps below deploy the complete working app using Vercel for the frontend and Render (or another Docker host) for the API. The frontend sends API requests directly to the backend, so the backend must allow the Vercel site in `CORS_ORIGINS`.
+Import the same GitHub repository into two Vercel projects. Use `frontend` as the root for the Vite site and `backend` as the root for the FastAPI API. Each has its own `vercel.json`. No Docker is needed for either Vercel deployment.
 
-### 1. Prepare and push the source
+1. Connect a managed PostgreSQL database to the API project. Set `DATABASE_URL` to its PostgreSQL connection string or connect Neon through Vercel with the `RESUMEIQ_NEON` prefix. The API creates its tables on startup.
+2. Set `JWT_SECRET` on the API project to a randomly generated secret of at least 32 characters. Set `CORS_ORIGINS` to the exact public frontend origin, with no trailing slash.
+3. Deploy the API and verify `GET /api/health` returns `{"status":"ok","version":"2.0.0"}`.
+4. Set `VITE_API_URL` on the frontend project to the exact API origin without `/api`. Deploy the frontend, then register, sign in, and test matching. Vite reads this variable at build time, so redeploy the frontend after changing it.
 
-Run these commands in PowerShell from the project directory. Create an empty GitHub repository first, then replace the remote URL below with its HTTPS URL. `.gitignore` excludes local virtual environments, build output, and local environment files.
-
-```powershell
-Set-Location 'C:\Users\YOUR_NAME\Downloads\ai-resume-matcher'
-git init
-git branch -M main
-git add .
-git status --short
-git commit -m "Prepare project for deployment"
-git remote add origin https://github.com/USERNAME/REPOSITORY.git
-git push -u origin main
-```
-
-Check `git status --short` before committing. Do not add or push `.env`, passwords, API keys, `backend\.venv`, or `frontend\node_modules`.
-
-### 2. Create the production database
-
-Create a managed PostgreSQL database with your backend host. Keep its internal connection URL available for the API service. Do not use the backend's default SQLite database for production; deployed container filesystems are not a persistent database.
-
-### 3. Deploy the FastAPI backend
-
-In Render, create a **Web Service** from the GitHub repository:
-
-- Select **Docker** as the runtime.
-- Set **Root Directory** to `backend`; use the existing `backend\Dockerfile`.
-- Add these environment variables in the service dashboard:
-  - `DATABASE_URL`: the managed PostgreSQL URL. Use the `postgresql+psycopg://` SQLAlchemy scheme; if the provider gives a `postgres://` or `postgresql://` URL, change its scheme to `postgresql+psycopg://`.
-  - `JWT_SECRET`: a randomly generated value of at least 32 characters.
-  - `CORS_ORIGINS`: temporarily set this to a placeholder; replace it with the Vercel production origin after the first deployment.
-  - `OPENAI_API_KEY`: optional, only needed for the AI Resume Builder. Keep this secret on the backend.
-  - `OPENAI_MODEL`: optional; defaults to `gpt-4.1-mini`.
-
-Deploy the service and test its health endpoint in PowerShell:
-
-```powershell
-Invoke-RestMethod 'https://YOUR-BACKEND-HOST/api/health'
-```
-
-It should return a healthy status. Use the backend's origin (for example, `https://your-api.onrender.com`) in the next step—not the health URL.
-
-### 4. Deploy the frontend to Vercel with the CLI
-
-Install the Vercel CLI once, then link and deploy from the `frontend` directory. When prompted, log in, select your Vercel account, and create a project if needed.
-
-```powershell
-npm install --global vercel
-Set-Location 'C:\Users\YOUR_NAME\Downloads\ai-resume-matcher\frontend'
-npm install
-npm run build
-vercel login
-vercel link
-vercel env add VITE_API_URL production
-```
-
-When `vercel env add` prompts for the value, enter the backend **origin only**, for example `https://your-api.onrender.com` (no trailing slash and no `/api`). Then deploy:
-
-```powershell
-vercel --prod
-```
-
-The frontend reads `VITE_API_URL` at build time and appends `/api` automatically. If you change the variable later, redeploy with `vercel --prod`. To make pushes to GitHub deploy automatically, connect the Vercel project to the same repository in the Vercel dashboard and set its **Root Directory** to `frontend`; retain the same build command (`npm run build`) and output directory (`dist`).
-
-### 5. Allow the deployed site in backend CORS
-
-Copy the production origin shown by Vercel, such as `https://your-project.vercel.app`. In the backend service's environment settings, set `CORS_ORIGINS` to that exact origin, without a trailing slash, then restart/redeploy the backend. Add your custom domain's origin too if you use one; comma-separated origins are supported.
-
-### 6. Test the complete deployment
-
-Open the Vercel production URL and test account registration, sign-in, resume upload/parsing, matching, and PDF/DOCX export. If API calls fail, confirm that `VITE_API_URL` is the backend origin and that `CORS_ORIGINS` exactly matches the Vercel site origin. Check backend health directly with `Invoke-RestMethod 'https://YOUR-BACKEND-HOST/api/health'`.
-
-For local development, leave `VITE_API_URL` unset: Vite's existing proxy continues to send `/api` requests to `http://127.0.0.1:8000`.
+Vercel applies a default request limit of 4.5 MB including multipart overhead. For larger resume files, paste the document text or configure a larger request body on the API project if the plan supports it.
 
 ## Keep the app available on a VPS
 
@@ -161,10 +94,14 @@ Passwords use PBKDF2-SHA256 with a per-user salt. Access tokens are signed JWTs 
 
 ```bash
 cd backend
-pytest -q
+python -m pip install pytest httpx
+python -m pytest -q
 ```
 
 API documentation is available at http://localhost:8000/docs in local development. See `docs/IMPLEMENTATION.md` for scope.
 
-## Generative AI Resume Builder
-Set OPENAI_API_KEY and optionally OPENAI_MODEL in .env before starting Docker Compose. For local backend execution export these variables in the backend shell. Open AI Resume Builder after signing in, enter confirmed facts, optional JD and preferences, consent to external processing, generate, review, and approve before transferring to the existing optimizer and PDF/DOCX export. The provider may charge API usage separately. Generated drafts are not persisted by the new endpoint. Model output can contain errors; review every claim. No live provider test has been performed. Existing exports use the original plain-text layout; template selection and per-section regeneration are not yet implemented.
+## AI Resume Builder
+
+The builder runs a quantized MiniLM model in the browser to rank confirmed candidate details against the target role and job description. It formats relevant details into an editable resume and rewrites common first-person notes as action bullets. The initial model download requires internet access. Generation requires no provider account or API key.
+
+The builder flags recognized job skills for the candidate to confirm. When there is no completed project, it suggests a portfolio project separately. After completing it, the candidate can enter the actual work and results under **Completed projects**. The candidate reviews the draft before transferring it to the optimizer for PDF or DOCX export.
