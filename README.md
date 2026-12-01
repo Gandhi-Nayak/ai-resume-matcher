@@ -112,3 +112,12 @@ The optimizer preview and PDF and DOCX exports use a classic single-column
 layout inspired by the [Harvard College Bullet Point Resume Template](https://careerservices.fas.harvard.edu/resources/bullet-point-resume-template/).
 The layout uses the candidate's own text, with a centered name and contact block,
 ruled section headings, and indented accomplishment bullets.
+
+### Portfolio project ideas
+
+After matching a resume or generating a draft, use **Find project ideas** to
+rank independent briefs against the target role, job description and resume
+skills. The browser model ranks public references from providers including
+Gusto, Microsoft, Google and AWS. Choose a time budget to adjust the scope.
+Provider names credit public reference material. Only candidate-entered
+completed work and its actual dates get added to the resume.

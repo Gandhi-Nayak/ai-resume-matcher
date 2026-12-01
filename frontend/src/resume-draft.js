@@ -9,7 +9,7 @@ const displayNames = {
   'github actions': 'GitHub Actions', pytorch: 'PyTorch', tensorflow: 'TensorFlow',
   fastapi: 'FastAPI', 'scikit-learn': 'scikit-learn', numpy: 'NumPy',
 };
-const skillName = key => displayNames[key] ?? key[0].toUpperCase() + key.slice(1);
+export const skillName = key => displayNames[key] ?? key[0].toUpperCase() + key.slice(1);
 const skillPatterns = Object.entries(skillAliases).map(([key, aliases]) => [
   key,
   new RegExp(`(?<![\\w+#.])(?:${aliases.map(alias => alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\w+#])`, 'i'),
@@ -17,7 +17,7 @@ const skillPatterns = Object.entries(skillAliases).map(([key, aliases]) => [
 const negativeClaim = /\b(?:no experience|no knowledge|never used|not familiar|not proficient|want to learn|planning to learn|haven.t used|have not used|unfamiliar)\b/i;
 const unique = values => [...new Set(values)];
 export const cleanLines = text => unique(text.split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•]|\d+\.)\s+/, '').trim()).filter(Boolean));
-const detectedSkills = text => skillPatterns.filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
+export const detectedSkills = text => skillPatterns.filter(([, pattern]) => pattern.test(text)).map(([key]) => key);
 
 const headings = {
   profile: 'PROFESSIONAL SUMMARY', skills: 'SKILLS', experience: 'EXPERIENCE',
@@ -96,24 +96,6 @@ function formatEvidence(key, lines, rank, concise) {
   }).join('\n');
 }
 
-const portfolioPlans = [
-  { pattern: /data|analyt|business intelligence|reporting|machine learning/i, title: 'Decision Support Dashboard', brief: 'Choose a public dataset and answer a question relevant to the role. Clean the data, define useful measures, and build a dashboard with a short explanation of your findings.' },
-  { pattern: /front.end|design|user experience|\bux\b|\bui\b/i, title: 'Accessible Workflow Prototype', brief: 'Prototype a workflow mentioned in the job description. Test its main tasks and document accessibility decisions and improvements.' },
-  { pattern: /developer|engineer|software|\bapi\b|web|full.stack/i, title: 'Workflow Automation Demo', brief: 'Build a small application that handles one workflow from the job description. Include input validation, tests, and instructions for running the demo.' },
-  { pattern: /marketing|content|sales|growth/i, title: 'Campaign Measurement Case Study', brief: 'Define an audience and a campaign goal. Create a sample campaign and show how you would measure results with public or synthetic data.' },
-];
-
-function portfolioIdea(role, jd, matched, known, missing) {
-  const plan = portfolioPlans.find(item => item.pattern.test(role))
-    ?? portfolioPlans.find(item => item.pattern.test(jd));
-  return {
-    title: plan?.title ?? `${role} Portfolio Case Study`,
-    brief: plan?.brief ?? 'Choose one responsibility from the job description, create a sample deliverable, and document your process and what you learned.',
-    tools: (matched.length ? matched : known).slice(0, 3).map(skillName),
-    practice: missing.slice(0, 2).map(skillName),
-  };
-}
-
 export function buildResume(input, sections, relevance) {
   const { role, jd, layout, name, contact } = input;
   const requirements = detectedSkills(`${role}\n${jd}`);
@@ -146,7 +128,6 @@ export function buildResume(input, sections, relevance) {
   return {
     draft: resume.join('\n\n'),
     missingSkills: missing.map(skillName),
-    projectIdea: sections.projects.length ? null : portfolioIdea(role, jd, matched, confirmed, missing),
   };
 }
 
@@ -181,6 +162,9 @@ const resumeHeadings = {
 };
 const bulletPrefix = /^\s*(?:[-*•▪●◦‣–]|\d+[.)])\s+/;
 const uncertainSkill = /\b(?:no|not|never|without|lack|learning|interested in|exposure to|beginner|familiar with|limited|aspiring|required|preferred|want to|plan to)\b/i;
+export function candidateSkills(text) {
+  return detectedSkills(cleanLines(text).filter(line => !uncertainSkill.test(line)).join('\n'));
+}
 const skillEvidenceAction = /\b(?:used|using|built|created|developed|designed|implemented|managed|maintained|deployed|automated|analyzed|tested|configured|administered|worked|wrote|delivered|applied|programmed|trained|queried|integrated|migrated|debugged|proficient|certified)\b/i;
 
 function readResume(text) {
@@ -261,12 +245,16 @@ export function tailorExistingResume(resume, jd) {
   return { draft, addedSkills, missingSkills };
 }
 
-export function resumeTemplateText(text) {
-  return [...readResume(text)].flatMap(([heading, lines]) => {
+function templateTextFromSections(sections) {
+  return [...sections].flatMap(([heading, lines]) => {
     const content = lines.map(line => line.replace(bulletPrefix, '• ')).join('\n').trim();
     if (!content) return [];
     return [heading === 'header' ? content : `${heading}\n${content}`];
   }).join('\n\n');
+}
+
+export function resumeTemplateText(text) {
+  return templateTextFromSections(readResume(text));
 }
 
 export function resumeTemplateRows(text) {
@@ -282,4 +270,23 @@ export function resumeTemplateRows(text) {
     if (line.startsWith('• ')) return { kind: 'bullet', line: line.slice(2) };
     return { kind: inHeader ? (index === 0 ? 'title' : 'contact') : 'body', line };
   });
+}
+
+
+export function appendCompletedProject(draft, title, facts, month) {
+  const sections = readResume(draft);
+  const details = cleanLines(facts);
+  const heading = month ? `${title} | ${month}` : title;
+  const projects = sections.get('PROJECTS') ?? [];
+  const lines = [...projects];
+  if (lines.at(-1)) lines.push('');
+  lines.push(heading, ...details.map(line => `• ${writeBullet(line)}`));
+  if (sections.has('PROJECTS')) {
+    sections.set('PROJECTS', lines);
+    return templateTextFromSections(sections);
+  }
+  const ordered = [...sections];
+  const education = ordered.findIndex(([label]) => label === 'EDUCATION' || label === 'EDUCATION & CERTIFICATIONS');
+  ordered.splice(education < 0 ? ordered.length : education, 0, ['PROJECTS', lines]);
+  return templateTextFromSections(ordered);
 }

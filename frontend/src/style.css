@@ -30,3 +30,9 @@
 @media (max-width: 1100px) {
   .resume-editor-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.portfolio-planner { margin-top: 16px; }
+.portfolio-ideas { display: grid; gap: 12px; margin-top: 16px; }
+.portfolio-ideas article { padding: 14px; border: 1px solid #d9e1e9; border-radius: 8px; }
+.portfolio-ideas article h4 { margin: 0 0 6px; }
+.portfolio-ideas article form { margin-top: 12px; }

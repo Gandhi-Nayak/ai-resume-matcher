@@ -1,5 +1,6 @@
 import { env, pipeline } from '@huggingface/transformers';
 import { buildResume, organizeFacts } from './resume-draft.js';
+import { portfolioBriefTexts, recommendProjects } from './portfolio-plans.js';
 
 env.allowLocalModels = false;
 env.backends.onnx.wasm.numThreads = 1;
@@ -7,8 +8,10 @@ env.backends.onnx.wasm.numThreads = 1;
 let extractor;
 self.onmessage = async ({ data: input }) => {
   try {
-    const sections = organizeFacts(input);
-    const lines = [...new Set([...sections.experience, ...sections.projects, ...sections.additional])];
+    const portfolio = input.mode === 'portfolio';
+    const sections = portfolio ? null : organizeFacts(input);
+    const lines = portfolio ? portfolioBriefTexts
+      : [...new Set([...sections.experience, ...sections.projects, ...sections.additional])];
     const relevance = new Map();
     if (lines.length > 1) {
       self.postMessage({ status: 'Loading AI model…' });
@@ -18,10 +21,10 @@ self.onmessage = async ({ data: input }) => {
         device: 'wasm',
       });
       const embed = await extractor;
-      self.postMessage({ status: 'Tailoring your resume to the job…' });
+      self.postMessage({ status: portfolio ? 'Matching project briefs to the job…' : 'Tailoring your resume to the job…' });
 
       const jobParts = input.jd.match(/[\s\S]{1,900}/g)?.slice(0, 22) ?? [];
-      const target = await embed([input.role, ...jobParts], { pooling: 'mean', normalize: true });
+      const target = await embed([input.role || input.jd.slice(0, 900) || input.facts.slice(0, 900), ...jobParts], { pooling: 'mean', normalize: true });
       const roleVector = target[0].data;
       const jobVector = new Float32Array(roleVector.length);
       for (let index = 0; index < jobParts.length; index++) {
@@ -37,7 +40,7 @@ self.onmessage = async ({ data: input }) => {
         });
       }
     }
-    self.postMessage(buildResume(input, sections, relevance));
+    self.postMessage(portfolio ? { ideas: recommendProjects(input, relevance) } : buildResume(input, sections, relevance));
   } catch {
     extractor = undefined;
     self.postMessage({ error: 'Could not run the local AI model. Check your connection and retry in a current browser.' });
