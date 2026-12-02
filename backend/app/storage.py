@@ -35,6 +35,46 @@ class Analysis(Base):
     score = Column(Integer, nullable=False)
     result_json = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+class ResumeFolder(Base):
+    __tablename__ = 'resume_folders'
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False, index=True)
+    title = Column(String(120), nullable=False)
+    company = Column(String(120), default='', nullable=False)
+    role = Column(String(120), default='', nullable=False)
+    status = Column(String(24), default='draft', nullable=False)
+    interview_date = Column(String(10), default='', nullable=False)
+
+class ResumeVersion(Base):
+    __tablename__ = 'resume_versions'
+    id = Column(Integer, primary_key=True)
+    folder_id = Column(Integer, ForeignKey('resume_folders.id', ondelete='CASCADE'), nullable=False, index=True)
+    text = Column(Text, nullable=False)
+    job_description = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+class PortfolioWorkspace(Base):
+    __tablename__ = 'portfolio_workspaces'
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=False, index=True)
+    title = Column(String(140), nullable=False)
+    objective = Column(Text, nullable=False)
+    milestones_done = Column(Integer, default=0, nullable=False)
+    evidence_url = Column(String(500), default='', nullable=False)
+    results = Column(Text, default='', nullable=False)
+
+class RecoveryCredential(Base):
+    __tablename__ = 'recovery_credentials'
+    user_id = Column(Integer, ForeignKey('users.id'), primary_key=True)
+    code_hash = Column(String(64), nullable=True)
+    auth_generation = Column(Integer, default=0, nullable=False)
+
+class RequestWindow(Base):
+    __tablename__ = 'request_windows'
+    key = Column(String(64), primary_key=True)
+    bucket = Column(Integer, primary_key=True, index=True)
+    attempts = Column(Integer, nullable=False)
+
 def init_db():
     with engine.begin() as connection:
         if connection.dialect.name == 'postgresql':

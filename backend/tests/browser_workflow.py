@@ -1,0 +1,74 @@
+"""Browser smoke test for a running ResumeIQ frontend and its configured API."""
+from io import BytesIO
+import os
+import re
+from secrets import token_urlsafe
+import sys
+from uuid import uuid4
+
+from playwright.sync_api import expect, sync_playwright
+from reportlab.pdfgen.canvas import Canvas
+
+
+def sample_resume():
+    buffer = BytesIO()
+    pdf = Canvas(buffer)
+    for index, line in enumerate([
+        'Casey Example', 'WORK EXPERIENCE',
+        'Built financial dashboards with SQL for a customer support team.',
+        'No experience with Tableau.', 'EDUCATION', 'Bachelor of Science',
+    ]):
+        pdf.drawString(45, 760 - 19 * index, line)
+    pdf.save()
+    return buffer.getvalue()
+
+
+def run(url):
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE') or None)
+        page = browser.new_page()
+        page.goto(url)
+        page.get_by_role('button', name='Create an account').click()
+        page.get_by_label('Name', exact=True).fill('Casey Example')
+        page.get_by_label('Email', exact=True).fill(f'ui-{uuid4().hex}@example.com')
+        page.get_by_label('Password (12+ characters)').fill(token_urlsafe(24))
+        page.get_by_role('button', name='Create account', exact=True).click()
+        expect(page.locator('.profile-trigger')).to_contain_text('Casey Example', timeout=30000)
+        expect(page.get_by_text('Matcher & Optimizer', exact=True)).to_be_visible()
+        page.locator('input[type=file]').first.set_input_files(
+            {'name': 'example.pdf', 'mimeType': 'application/pdf', 'buffer': sample_resume()}
+        )
+        resume = page.get_by_label('Candidate resume')
+        expect(resume).to_have_value(re.compile('financial dashboards'))
+        page.get_by_label('Job description', exact=True).fill(
+            'Seeking Tableau and SQL experience to build financial dashboards and support reporting.'
+        )
+        page.get_by_role('button', name='Analyze and tailor resume').click()
+        expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
+        expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)
+        page.get_by_role('button', name='Review and export in optimizer').click()
+        page.get_by_label('Resume template').select_option('early-career')
+        expect(page.locator('.resume-paper--early-career')).to_be_visible()
+        for fmt in ['PDF', 'DOCX']:
+            with page.expect_download() as download:
+                page.get_by_role('button', name=f'Export {fmt}').click()
+            assert download.value.suggested_filename.endswith(f'.{fmt.lower()}')
+        page.get_by_role('button', name='Preview PDF page breaks').click()
+        expect(page.get_by_title('PDF page preview')).to_be_visible(timeout=30000)
+        page.get_by_role('button', name='Close preview').click()
+        page.get_by_role('button', name='Save resume version').click()
+        page.get_by_label('Resume title').fill('Financial Analyst')
+        page.get_by_label('Company', exact=True).fill('Example Company')
+        page.get_by_label('Target role', exact=True).fill('Analyst')
+        page.get_by_role('button', name='Save version', exact=True).click()
+        expect(page.get_by_role('status')).to_contain_text('Resume version saved.', timeout=30000)
+        page.get_by_role('button', name='My Resumes').click()
+        expect(page.get_by_text('Financial Analyst', exact=True)).to_be_visible(timeout=30000)
+        page.get_by_role('button', name='View versions').click()
+        page.get_by_role('button', name='Open in optimizer').click()
+        expect(page.get_by_label('Editable resume')).to_have_value(re.compile('financial dashboards'))
+        print('Signup, PDF upload, evidence, before/after, templates, export and saved versions passed.')
+
+
+if __name__ == '__main__':
+    run(sys.argv[1])

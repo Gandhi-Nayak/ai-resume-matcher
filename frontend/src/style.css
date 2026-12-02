@@ -66,3 +66,14 @@
 .profile-action:hover { background: #eff5ff; }
 .profile-form { display: grid; gap: 8px; }
 .profile-form > .actions { margin: 0; }
+
+.workspace-panel { margin-top: 16px; }
+.workspace-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.workspace-list > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; border-bottom: 1px solid #e4ecf7; padding: 8px 0; }
+.workspace-list .actions { margin: 0; }
+.workspace-panel select { width: 100%; }
+.resume-paper--compact { font-family: Arial, sans-serif; font-size: 13px; line-height: 1.25; padding: clamp(16px,3vw,38px); }
+.resume-paper--compact .resume-paper-section, .resume-paper--early-career .resume-paper-section { font-family: Arial, sans-serif; }
+.resume-paper--compact .resume-paper-space { height: 5px; }
+.resume-paper--early-career { font-family: Arial, sans-serif; color: #214269; }
+.print-preview { width: 100%; height: min(75vh, 850px); border: 1px solid #d9e1e9; border-radius: 8px; }

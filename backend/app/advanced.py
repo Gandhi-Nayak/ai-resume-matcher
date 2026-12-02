@@ -3,7 +3,7 @@ Optional sentence-transformers are enabled by SEMANTIC_MODEL; no model downloads
 """
 import os, re
 from functools import lru_cache
-from .engine import analyze, evidence, extract_skills, similarity, clean, resume_evidence_lines
+from .engine import analyze, extract_skills, skill_support, similarity, clean, resume_evidence_lines
 
 @lru_cache(maxsize=1)
 def _model():
@@ -28,10 +28,14 @@ def advanced_match(resume: str, jd: str):
     result['score'] = round((0.7 * coverage + 0.3 * semantic * 100) if coverage is not None else semantic * 100)
     result['text_similarity'] = round(semantic * 100)
     result['semantic_method'] = method
-    result['methodology'] = ('70% recognized JD skill coverage + 30% ' + method + '; '
+    result['methodology'] = ('70% recognized JD skill coverage (listed skills receive half credit) + 30% ' + method + '; '
        'when no JD skills are recognized, semantic relevance only. Heuristic, uncalibrated; not an ATS or hiring prediction.')
-    result['requirement_evidence'] = [{'requirement': skill, 'status': 'evidenced' if evidence(resume, skill) else 'not evidenced',
-                                      'resume_excerpt': evidence(resume, skill)} for skill in result['jd_skills']]
+    matched = {row['skill']: row for row in result['matched_skills']}
+    result['requirement_evidence'] = [
+        {'requirement': skill, 'status': matched.get(skill, {}).get('status', 'missing'),
+         'resume_excerpt': matched.get(skill, {}).get('evidence')}
+        for skill in result['jd_skills']
+    ]
     return result
 
 def rewrite_suggestions(resume: str, jd: str):
@@ -46,7 +50,7 @@ def rewrite_suggestions(resume: str, jd: str):
         original = line.strip()
         if len(original) < 18 or len(original) > 500:
             continue
-        overlap = set(extract_skills(original)) & relevant
+        overlap = set(skill_support(original)) & relevant
         if not overlap:
             continue
         revised = re.sub(r'^(?:[-•*]\s*)?', '', original)

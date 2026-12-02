@@ -19,6 +19,11 @@ self.onmessage = async ({ data: input }) => {
         revision: '751bff37182d3f1213fa05d7196b954e230abad9',
         dtype: 'q8',
         device: 'wasm',
+        progress_callback: event => {
+          if (event.status === 'progress' && event.file?.endsWith('.onnx')) {
+            self.postMessage({status: `Downloading AI model… ${Math.round(event.progress)}%`});
+          }
+        },
       });
       const embed = await extractor;
       self.postMessage({ status: portfolio ? 'Matching project briefs to the job…' : 'Tailoring your resume to the job…' });

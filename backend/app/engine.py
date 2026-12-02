@@ -44,20 +44,36 @@ STOP = set('the and for with from that this your you are our will have has using
 def clean(s: str) -> str:
     return re.sub(r'\s+', ' ', s).strip()
 
+SKILL_PATTERNS = {
+    skill: re.compile(r'(?<![\w+#])(?:' + '|'.join(map(re.escape, aliases)) + r')(?![\w+#])', re.I)
+    for skill, aliases in SKILLS.items()
+}
+NEGATED_SKILL = re.compile(
+    r"\b(?:no|not|never|without|lack(?:ed|ing)?|unfamiliar|haven.t|hasn.t|didn.t|learning|plan to learn)\b", re.I
+)
+ACTION_EVIDENCE = re.compile(
+    r"\b(?:built|created|developed|used|using|implemented|maintained|designed|deployed|automated|"
+    r"analyzed|tested|configured|managed|wrote|delivered|integrated|migrated|debugged|worked|certified)\b", re.I
+)
+
 def extract_skills(text: str) -> list[str]:
-    low = text.lower()
-    found = []
-    for name, aliases in SKILLS.items():
-        if any(re.search(r'(?<![\w])' + re.escape(alias) + r'(?![\w])', low) for alias in aliases):
-            found.append(name)
-    return sorted(found)
+    return sorted(skill for skill, pattern in SKILL_PATTERNS.items() if pattern.search(text))
+
+def skill_support(text: str) -> dict[str, dict]:
+    support = {}
+    for line in text.splitlines():
+        clauses = re.split(r'(?<=[.!?])\s+|;|\bbut\b|,\s*(?=(?:no|not|never|without)\b)', line, flags=re.I)
+        for clause in clauses:
+            if NEGATED_SKILL.search(clause):
+                continue
+            status = 'demonstrated' if ACTION_EVIDENCE.search(clause) else 'listed'
+            for skill in extract_skills(clause):
+                if skill not in support or (status == 'demonstrated' and support[skill]['status'] == 'listed'):
+                    support[skill] = {'status': status, 'evidence': clean(clause)[:240]}
+    return support
 
 def evidence(text: str, skill: str) -> str | None:
-    aliases = SKILLS[skill]
-    for line in text.splitlines():
-        if any(re.search(r'(?<![\w])' + re.escape(a) + r'(?![\w])', line, re.I) for a in aliases):
-            return clean(line)[:240]
-    return None
+    return skill_support(text).get(skill, {}).get('evidence')
 
 def tokenize(text: str) -> Counter:
     return Counter(t for t in re.findall(r'[a-z][a-z0-9+#.-]{2,}', text.lower()) if t not in STOP)
@@ -77,10 +93,11 @@ def analyze(resume: str, jd: str) -> dict[str, Any]:
         raise ValueError('Resume and job description must each contain at least 20 characters.')
     resume = '\n'.join(resume_evidence_lines(resume))
     required = extract_skills(jd)
-    present = extract_skills(resume)
+    support = skill_support(resume)
+    present = sorted(support)
     matched = [s for s in required if s in present]
     missing = [s for s in required if s not in present]
-    coverage = len(matched) / len(required) if required else None
+    coverage = sum(1 if support[s]['status'] == 'demonstrated' else .5 for s in matched) / len(required) if required else None
     semantic = similarity(resume, jd)
     # Without detected JD skills, do not imply a skill-coverage measurement exists.
     score = round(100 * (.75 * coverage + .25 * semantic)) if coverage is not None else round(100 * semantic)
@@ -88,7 +105,7 @@ def analyze(resume: str, jd: str) -> dict[str, Any]:
         'score': score, 'score_label': 'Heuristic job-description relevance (not an official ATS score)',
         'skill_coverage': round(coverage * 100) if coverage is not None else None,
         'text_similarity': round(semantic * 100),
-        'matched_skills': [{'skill': s, 'evidence': evidence(resume, s)} for s in matched],
+        'matched_skills': [{'skill': s, **support[s]} for s in matched],
         'missing_skills': missing,
         'resume_skills': present, 'jd_skills': required,
         'suggestions': suggestions(resume, jd, missing),
@@ -120,7 +137,14 @@ def parse_document(filename: str, raw: bytes) -> str:
             text = read_pdf_text(doc)
     elif ext == 'docx':
         document = Document(BytesIO(raw))
-        text = '\n'.join([p.text for p in document.paragraphs] + [cell.text for table in document.tables for row in table.rows for cell in row.cells])
+        from docx.text.paragraph import Paragraph
+        paragraphs = []
+        for item in document.iter_inner_content():
+            if isinstance(item, Paragraph):
+                paragraphs.append(item.text)
+            else:
+                paragraphs.extend(' | '.join(cell.text for cell in row.cells) for row in item.rows)
+        text = '\n'.join(paragraphs)
     elif ext == 'txt':
         text = raw.decode('utf-8-sig')
     else:
@@ -191,17 +215,25 @@ def resume_rows(text: str):
             yield "body", line
 
 
-def export_docx(text: str) -> bytes:
+TEMPLATE_FORMATS = {
+    'classic': ('Times New Roman', 'Times-Roman', 'Times-Bold', '#17212d', 11, 22, 50),
+    'compact': ('Arial', 'Helvetica', 'Helvetica-Bold', '#17212d', 9.5, 18, 42),
+    'early-career': ('Arial', 'Helvetica', 'Helvetica-Bold', '#214269', 11, 22, 50),
+}
+
+
+def export_docx(text: str, template: str = 'classic') -> bytes:
     doc = Document()
     page = doc.sections[0]
     page.page_width, page.page_height = Inches(8.5), Inches(11)
     page.top_margin = page.bottom_margin = Inches(.65)
-    page.left_margin = page.right_margin = Inches(.7)
+    font_name, _, _, color, body_size, title_size, margin = TEMPLATE_FORMATS[template]
+    page.left_margin = page.right_margin = Pt(margin)
     for name in ("Normal", "List Bullet", "Heading 2"):
         style = doc.styles[name]
-        style.font.name = "Times New Roman"
-        style.font.size = Pt(11)
-        style.font.color.rgb = RGBColor.from_string("17212D")
+        style.font.name = font_name
+        style.font.size = Pt(body_size)
+        style.font.color.rgb = RGBColor.from_string(color[1:].upper())
         style.paragraph_format.space_after = Pt(3)
         style.paragraph_format.line_spacing = 1.05
 
@@ -224,7 +256,7 @@ def export_docx(text: str) -> bytes:
                 paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 paragraph.paragraph_format.keep_with_next = True
                 if kind == "title":
-                    run.font.size = Pt(22)
+                    run.font.size = Pt(title_size)
                     run.bold = True
             elif kind == "space":
                 paragraph.paragraph_format.space_after = Pt(0)
@@ -235,11 +267,11 @@ def export_docx(text: str) -> bytes:
     return out.getvalue()
 
 
-def export_pdf(text: str) -> bytes:
+def export_pdf(text: str, template: str = 'classic') -> bytes:
     out = BytesIO()
     canvas = Canvas(out, pagesize=letter)
     width, height = letter
-    margin = 50
+    _, regular_font, bold_font, color, body_size, title_size, margin = TEMPLATE_FORMATS[template]
     y = height - 55
     for kind, line in resume_rows(text):
         if kind == "space":
@@ -249,9 +281,9 @@ def export_pdf(text: str) -> bytes:
         heading = kind == "section"
         centered = kind in ("title", "contact")
         bullet = kind == "bullet"
-        font = "Times-Bold" if kind in ("section", "title") else "Times-Roman"
-        size = 22 if kind == "title" else 11
-        leading = 27 if kind == "title" else 14
+        font = bold_font if kind in ("section", "title") else regular_font
+        size = title_size if kind == "title" else body_size
+        leading = size + (5 if kind == "title" else 3)
         indent = 14 if bullet else 0
         wrapped = simpleSplit(line, font, size, width - 2 * margin - indent)
         height_needed = len(wrapped) * leading + (21 if heading else 0)
@@ -263,7 +295,7 @@ def export_pdf(text: str) -> bytes:
                 canvas.showPage()
                 y = height - 55
             canvas.setFont(font, size)
-            canvas.setFillColor(HexColor("#17212d"))
+            canvas.setFillColor(HexColor(color))
             if centered:
                 canvas.drawCentredString(width / 2, y, part)
             else:

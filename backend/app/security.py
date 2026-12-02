@@ -24,13 +24,14 @@ def verify_password(password: str, encoded: str):
     except (ValueError, TypeError):
         return False
 
-def token_for(user_id: int):
+def token_for(user_id: int, generation: int = 0):
     require_secret()
-    return jwt.encode({'sub': str(user_id), 'exp': datetime.now(timezone.utc) + timedelta(hours=12)}, SECRET, algorithm='HS256')
+    return jwt.encode({'sub': str(user_id), 'generation': generation, 'exp': datetime.now(timezone.utc) + timedelta(hours=12)}, SECRET, algorithm='HS256')
 
-def token_user(token: str):
+def token_identity(token: str):
     require_secret()
     try:
-        return int(jwt.decode(token, SECRET, algorithms=['HS256'])['sub'])
+        claims = jwt.decode(token, SECRET, algorithms=['HS256'])
+        return int(claims['sub']), int(claims.get('generation', 0))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status_code=401, detail='Invalid or expired token') from exc

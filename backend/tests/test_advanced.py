@@ -32,3 +32,13 @@ def test_proposed_projects_do_not_change_match_or_rewrite_evidence():
     rewrite = rewrite_suggestions(with_plan, jd)
     assert all('Azure' not in item['original'] for item in rewrite['suggestions'])
     assert rewrite['suggestions'][0]['line'] == 1
+
+
+def test_match_distinguishes_demonstrated_listed_and_negated_skills():
+    resume = 'Built reports with Python. No experience with Tableau.\nSQL, Excel'
+    jd = 'Seeking Python, Tableau, SQL and Excel for recurring reports.'
+    result = advanced_match(resume, jd)
+    assert {item['requirement']: item['status'] for item in result['requirement_evidence']} == {
+        'python': 'demonstrated', 'tableau': 'missing', 'sql': 'listed', 'excel': 'listed',
+    }
+    assert result['skill_coverage'] == 50

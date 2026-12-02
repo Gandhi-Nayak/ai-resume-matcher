@@ -80,7 +80,7 @@ The PostgreSQL data is stored in the `postgres_data` Docker volume and survives 
 
 ## Advanced matching
 
-Default semantic relevance is offline lexical cosine for zero-download operation. For transformer embeddings, install `backend/requirements-ai.txt`, download/cache the model, and set `SEMANTIC_MODEL=sentence-transformers/all-MiniLM-L6-v2` before starting the backend. This is optional and not pre-bundled in the Docker image. The relevance indicator uses 70% recognized JD skill coverage and 30% similarity; it is heuristic, not a calibrated ATS prediction. Evidence is cited from resume lines. No automated hiring decision is made.
+Default semantic relevance is offline lexical cosine for zero-download operation. For transformer embeddings, install `backend/requirements-ai.txt`, download/cache the model, and set `SEMANTIC_MODEL=sentence-transformers/all-MiniLM-L6-v2` before starting the backend. This is optional and not pre-bundled in the Docker image. The relevance indicator uses 70% recognized JD skill coverage and 30% similarity, with half credit for skills listed without supporting work evidence; it is heuristic, not a calibrated ATS prediction. Evidence is cited from resume lines. No automated hiring decision is made.
 
 ## Rewriting
 
@@ -122,3 +122,13 @@ Gusto, Microsoft, Google and AWS. Choose a time budget to adjust the scope.
 Provider names credit public reference material. Add a structured plan in one click under **Proposed Portfolio Projects**, or
 record completed work with its actual results and optional completion date.
 Matching and rewrites exclude proposed projects from skill evidence.
+
+## Saved work and public deployment checks
+
+- **My Resumes** stores only versions that the user explicitly saves. Open a version in the optimizer, compare two versions, or delete a saved resume and its versions. Match history has its own deletion controls.
+- **Applications** links a company, role, stage, interview date and job description to saved resume versions.
+- **Portfolio Workspace** tracks project milestones, actual results and a repository or demo link.
+- **Resume templates** include Classic, Compact and Early career. The PDF preview uses the export renderer so it shows actual page breaks.
+- **Import review** shows recognized sections before matching. English OCR for scanned PDFs runs in the browser and supports up to five pages per scan. Review the recognized text before using it.
+- **Account recovery** uses a one-time code created from the profile menu. Store the code privately. A successful reset invalidates existing sessions.
+- **Deployment checks** include request limits, a database-aware readiness endpoint at `/api/ready`, and GitHub Actions tests for the API, frontend build, and the browser signup/upload/tailor/save/export flow.

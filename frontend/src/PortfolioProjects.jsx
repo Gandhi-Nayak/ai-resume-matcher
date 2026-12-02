@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {hasPlannedProject} from './resume-draft.js';
 import {recommendProjects} from './portfolio-plans.js';
 
-export default function PortfolioProjects({role = '', jd, facts, onAddPlan, onAdd}) {
+export default function PortfolioProjects({role = '', jd, facts, onAddPlan, onAdd, onTrack}) {
   const [weeks, setWeeks] = useState(2);
   const [ideas, setIdeas] = useState([]);
   const [status, setStatus] = useState('');
@@ -12,6 +12,8 @@ export default function PortfolioProjects({role = '', jd, facts, onAddPlan, onAd
   const [completedMonth, setCompletedMonth] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [message, setMessage] = useState('');
+  const [tracking, setTracking] = useState('');
+  const [tracked, setTracked] = useState([]);
   const worker = useRef(null);
 
   useEffect(() => () => worker.current?.terminate(), []);
@@ -46,6 +48,16 @@ export default function PortfolioProjects({role = '', jd, facts, onAddPlan, onAd
     } catch {
       fallback();
     }
+  }
+
+  async function track(idea) {
+    setTracking(idea.title);
+    setMessage('');
+    try {
+      await onTrack(idea);
+      setTracked(current=>[...current,idea.title]);
+      setMessage('Project saved in Portfolio Workspace.');
+    } catch (error) {setMessage(error.message)} finally {setTracking('')}
   }
 
   function choose(idea) {
@@ -102,6 +114,7 @@ export default function PortfolioProjects({role = '', jd, facts, onAddPlan, onAd
             setMessage('Project plan added under Proposed Portfolio Projects.');
           }}>{hasPlannedProject(facts, idea.title) ? 'Plan added' : 'Add project plan to resume'}</button>
           <button className="secondary" type="button" onClick={() => choose(idea)}>Record completed project</button>
+          {onTrack&&<button className="secondary" type="button" disabled={Boolean(tracking)||tracked.includes(idea.title)} onClick={()=>track(idea)}>{tracked.includes(idea.title)?'Project saved':'Track project'}</button>}
         </div>
         {selected === idea.title && <form onSubmit={addProject} className="field">
           <label htmlFor="portfolio-project-title">Project title</label>

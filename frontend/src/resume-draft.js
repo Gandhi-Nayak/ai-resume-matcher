@@ -273,8 +273,12 @@ function templateTextFromSections(sections) {
   }).join('\n\n');
 }
 
-export function resumeTemplateText(text) {
-  return templateTextFromSections(readResume(text));
+export function resumeTemplateText(text, template = 'classic') {
+  const sections = readResume(text);
+  if (template !== 'early-career') return templateTextFromSections(sections);
+  const order = ['header', 'PROFESSIONAL SUMMARY', 'EDUCATION', 'EDUCATION & CERTIFICATIONS', 'SKILLS'];
+  const prioritized = order.filter(section => sections.has(section)).map(section => [section, sections.get(section)]);
+  return templateTextFromSections([...prioritized, ...[...sections].filter(([section]) => !order.includes(section))]);
 }
 
 export function resumeTemplateRows(text) {
