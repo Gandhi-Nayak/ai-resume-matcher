@@ -155,14 +155,17 @@ const resumeHeadings = {
   [proposedProjectsHeading]: /^proposed portfolio projects$/i,
   EDUCATION: /^(?:education|academic background|qualifications)$/i,
   CERTIFICATIONS: /^(?:certifications?|licenses|training)$/i,
+  'ACHIEVEMENTS & CERTIFICATIONS': /^(?:achievements|awards)\s*(?:&|and)\s*certifications$/i,
   'ADDITIONAL EXPERIENCE': /^(?:additional experience|volunteer experience|volunteering)$/i,
   'EDUCATION & CERTIFICATIONS': /^education (?:&|and) certifications$/i,
   'ADDITIONAL INFORMATION': /^(?:additional information|additional details|interests)$/i,
   LANGUAGES: /^languages$/i,
-  AWARDS: /^(?:honors|awards|honors and awards)$/i,
+  AWARDS: /^(?:honors|awards|achievements|honors and awards)$/i,
   PUBLICATIONS: /^publications$/i,
 };
-const bulletPrefix = /^\s*(?:[-*•▪●◦‣–]|\d+[.)])\s+/;
+const bulletPrefix = /^\s*(?:[•▪●◦‣\uF0B7]\s*|(?:[-*–]|\d+[.)])\s+)/;
+const detachedBullet = /^[•▪●◦‣\uF0B7*-]$/;
+const programmingTools = /\b(?:python|javascript|typescript|java|kotlin|ruby|rust|sql)\b|c\+\+/i;
 const uncertainSkill = /\b(?:no|not|never|without|lack|learning|interested in|exposure to|beginner|familiar with|limited|aspiring|required|preferred|want to|plan to)\b/i;
 export function candidateSkills(text) {
   const sections = readResume(text);
@@ -176,21 +179,33 @@ function readResume(text) {
   let current = 'header';
   const lines = groups.get(current) ?? [];
   groups.set(current, lines);
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  const source = text.split(/\r?\n/);
+  let pendingBullet = false;
+  for (const [index, raw] of source.entries()) {
+    let line = raw.trim();
+    if (detachedBullet.test(line)) {
+      pendingBullet = true;
+      continue;
+    }
     if (!line) {
       if (groups.get(current).at(-1)) groups.get(current).push('');
       continue;
     }
     const colon = bulletPrefix.test(line) ? -1 : line.indexOf(':');
     const label = (colon < 0 ? line : line.slice(0, colon)).trim();
-    const heading = Object.keys(resumeHeadings).find(key => resumeHeadings[key].test(label));
+    let heading = Object.keys(resumeHeadings).find(key => resumeHeadings[key].test(label));
+    if (heading === 'LANGUAGES' && programmingTools.test(colon >= 0 ? line.slice(colon + 1) : source.slice(index + 1).find(item => item.trim()) ?? '')) {
+      heading = 'SKILLS';
+    }
     if (heading) {
+      pendingBullet = false;
       current = heading;
       if (!groups.has(current)) groups.set(current, []);
       const content = colon < 0 ? '' : line.slice(colon + 1).trim();
       if (content) groups.get(current).push(content);
     } else {
+      if (pendingBullet && !bulletPrefix.test(line)) line = `• ${line}`;
+      pendingBullet = false;
       groups.get(current).push(line);
     }
   }

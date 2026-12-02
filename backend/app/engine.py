@@ -112,11 +112,12 @@ def parse_document(filename: str, raw: bytes) -> str:
         raise ValueError('Maximum file size is 8 MB.')
     ext = filename.lower().rsplit('.', 1)[-1]
     if ext == 'pdf':
-        import fitz
-        with fitz.open(stream=raw, filetype='pdf') as doc:
+        import pymupdf
+        from .pdf_text import read_pdf_text
+        with pymupdf.open(stream=raw, filetype='pdf') as doc:
             if len(doc) > 35:
                 raise ValueError('Maximum 35 pages per document.')
-            text = '\n'.join(page.get_text() for page in doc)
+            text = read_pdf_text(doc)
     elif ext == 'docx':
         document = Document(BytesIO(raw))
         text = '\n'.join([p.text for p in document.paragraphs] + [cell.text for table in document.tables for row in table.rows for cell in row.cells])
@@ -154,7 +155,7 @@ def gap_analysis(roles: list[dict]) -> list[dict]:
 PROPOSED_PROJECTS_HEADING = "PROPOSED PORTFOLIO PROJECTS"
 RESUME_HEADINGS = frozenset({
     "PROFESSIONAL SUMMARY", "SKILLS", "EXPERIENCE", "PROJECTS", "EDUCATION",
-    "CERTIFICATIONS", "EDUCATION & CERTIFICATIONS", "ADDITIONAL EXPERIENCE",
+    "CERTIFICATIONS", "EDUCATION & CERTIFICATIONS", "ACHIEVEMENTS & CERTIFICATIONS", "ADDITIONAL EXPERIENCE",
     "ADDITIONAL INFORMATION", "LANGUAGES", "AWARDS", "PUBLICATIONS", PROPOSED_PROJECTS_HEADING,
 })
 
@@ -214,7 +215,8 @@ def export_docx(text: str) -> bytes:
             border.append(bottom)
             paragraph._p.get_or_add_pPr().append(border)
         elif kind == "bullet":
-            doc.add_paragraph(line, style="List Bullet")
+            paragraph = doc.add_paragraph(line, style="List Bullet")
+            paragraph.paragraph_format.keep_together = True
         else:
             paragraph = doc.add_paragraph()
             run = paragraph.add_run(line)
@@ -252,7 +254,8 @@ def export_pdf(text: str) -> bytes:
         leading = 27 if kind == "title" else 14
         indent = 14 if bullet else 0
         wrapped = simpleSplit(line, font, size, width - 2 * margin - indent)
-        if heading and y - len(wrapped) * leading < 72:
+        height_needed = len(wrapped) * leading + (21 if heading else 0)
+        if (heading or bullet) and height_needed <= height - 107 and y - height_needed < 52:
             canvas.showPage()
             y = height - 55
         for index, part in enumerate(wrapped):
