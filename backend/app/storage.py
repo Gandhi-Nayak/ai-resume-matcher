@@ -1,7 +1,7 @@
 """SQLAlchemy persistence. SQLite default; PostgreSQL via DATABASE_URL."""
 import os
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Text
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, ForeignKey, Text, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 DATABASE_URL = os.getenv('DATABASE_URL') or os.getenv('RESUMEIQ_NEON_DATABASE_URL')
@@ -23,6 +23,11 @@ class User(Base):
     email = Column(String(320), unique=True, nullable=False, index=True)
     password_hash = Column(String(256), nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+class UserProfile(Base):
+    __tablename__ = 'user_profiles'
+    user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    display_name = Column(String(100), nullable=False)
+
 class Analysis(Base):
     __tablename__ = 'analyses'
     id = Column(Integer, primary_key=True)
@@ -31,4 +36,8 @@ class Analysis(Base):
     result_json = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 def init_db():
-    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        if connection.dialect.name == 'postgresql':
+            # Serialize table creation when multiple production instances start together.
+            connection.execute(text('SELECT pg_advisory_xact_lock(825960412)'))
+        Base.metadata.create_all(connection)

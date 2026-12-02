@@ -1,16 +1,18 @@
 import json
 from contextlib import asynccontextmanager
 from io import BytesIO
-from typing import Literal
+from typing import Annotated, Literal
 from fastapi import FastAPI, File, UploadFile, HTTPException, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, StringConstraints
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from .engine import compare, gap_analysis, parse_document, export_docx, export_pdf
 from .advanced import advanced_match, rewrite_suggestions
-from .storage import init_db, SessionLocal, User, Analysis
+from .storage import init_db, SessionLocal, User, UserProfile, Analysis
 from .security import hash_password, verify_password, token_for, token_user, require_secret
 import os
 
@@ -36,6 +38,16 @@ def current_user(auth: HTTPAuthorizationCredentials = Depends(bearer)):
 class Credentials(BaseModel):
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
+DisplayName = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=100, pattern=r'^[^\x00-\x1f\x7f]+$',
+)]
+
+class Registration(Credentials):
+    display_name: DisplayName | None = None
+
+class ProfileInput(BaseModel):
+    display_name: DisplayName
+
 class MatchInput(BaseModel):
     resume: str = Field(min_length=20, max_length=120000)
     jd: str = Field(min_length=20, max_length=120000)
@@ -54,17 +66,20 @@ def health():
     return {'status': 'ok', 'version': '2.0.0'}
 
 @app.post('/api/auth/register', status_code=201)
-def register(data: Credentials):
+def register(data: Registration):
     with SessionLocal() as db:
         user = User(email=str(data.email).lower(), password_hash=hash_password(data.password))
         db.add(user)
         try:
+            db.flush()
+            if data.display_name:
+                db.add(UserProfile(user_id=user.id, display_name=data.display_name))
             db.commit()
-            db.refresh(user)
         except IntegrityError:
             db.rollback()
             raise HTTPException(409, 'Email is already registered')
-        return {'access_token': token_for(user.id), 'token_type': 'bearer', 'email': user.email}
+        return {'access_token': token_for(user.id), 'token_type': 'bearer', 'email': user.email,
+                'display_name': data.display_name}
 
 @app.post('/api/auth/login')
 def login(data: Credentials):
@@ -72,11 +87,27 @@ def login(data: Credentials):
         user = db.query(User).filter(User.email == str(data.email).lower()).first()
         if not user or not verify_password(data.password, user.password_hash):
             raise HTTPException(401, 'Invalid credentials')
-        return {'access_token': token_for(user.id), 'token_type': 'bearer', 'email': user.email}
+        profile = db.get(UserProfile, user.id)
+        return {'access_token': token_for(user.id), 'token_type': 'bearer', 'email': user.email,
+                'display_name': profile.display_name if profile else None}
 
 @app.get('/api/auth/me')
 def me(user=Depends(current_user)):
-    return user
+    with SessionLocal() as db:
+        profile = db.get(UserProfile, user['id'])
+        return {**user, 'display_name': profile.display_name if profile else None}
+
+@app.post('/api/auth/profile')
+def update_profile(data: ProfileInput, user=Depends(current_user)):
+    with SessionLocal() as db:
+        insert = postgres_insert if db.get_bind().dialect.name == 'postgresql' else sqlite_insert
+        statement = insert(UserProfile).values(user_id=user['id'], display_name=data.display_name)
+        db.execute(statement.on_conflict_do_update(
+            index_elements=[UserProfile.user_id],
+            set_={'display_name': statement.excluded.display_name},
+        ))
+        db.commit()
+    return {'email': user['email'], 'display_name': data.display_name}
 
 @app.post('/api/parse')
 async def parse(file: UploadFile = File(...), user=Depends(current_user)):
