@@ -5,6 +5,7 @@ import './style.css';
 import PortfolioProjects from './PortfolioProjects.jsx';
 import PortfolioWorkspace from './PortfolioWorkspace.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
+import PasswordField from './PasswordField.jsx';
 import {MatchComparison, ResumeWorkspace, SaveResume} from './ResumeWorkspace.jsx';
 import {addConfirmedSkill, buildResume, organizeFacts, detectedSkills, appendCompletedProject, appendPlannedProject, carryPlannedProjects, resumeTemplateRows, resumeTemplateText, tailorExistingResume} from './resume-draft.js';
 const API=import.meta.env.VITE_API_URL?`${import.meta.env.VITE_API_URL.replace(/\/$/,'')}/api`:'/api';
@@ -404,8 +405,9 @@ if(!account)return <div className="auth-page"><div className="auth-card">
     {authMode==='register'&&<><label htmlFor="signup-name">Name</label><input id="signup-name" autoComplete="name" required maxLength={100} value={authName} onChange={event=>setAuthName(event.target.value)}/></>}
     <label htmlFor="account-email">Email</label><input id="account-email" type="email" autoComplete="email" required value={authEmail} onChange={event=>setAuthEmail(event.target.value)}/>
     {authMode==='recover'&&<><label htmlFor="auth-recovery-code">Recovery code</label><input id="auth-recovery-code" autoComplete="off" required minLength={30} maxLength={100} value={recoveryCode} onChange={event=>setRecoveryCode(event.target.value)}/></>}
-    <label htmlFor="account-password">{authMode==='recover'?'New password (12+ characters)':'Password (12+ characters)'}</label>
-    <input id="account-password" autoComplete={authMode==='login'?'current-password':'new-password'} type="password" minLength={12} maxLength={128} required value={authPassword} onChange={event=>setAuthPassword(event.target.value)}/>
+    <PasswordField key={authMode} label={authMode==='recover'?'New password':'Password'}
+      autoComplete={authMode==='login'?'current-password':'new-password'}
+      value={authPassword} onChange={event=>setAuthPassword(event.target.value)}/>
     <button className="primary" disabled={busy||(authMode==='register'&&!authName.trim())}>{busy?'Please wait…':authMode==='login'?'Sign in':authMode==='register'?'Create account':'Reset password'}</button>
   </form>
   <div className="actions">

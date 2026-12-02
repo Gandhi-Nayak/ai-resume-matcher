@@ -46,7 +46,7 @@ def browser_address(request: Request):
 
 class Credentials(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 DisplayName = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=100, pattern=r'^[^\x00-\x1f\x7f]+$',
 )]
@@ -58,7 +58,7 @@ class ProfileInput(BaseModel):
     display_name: DisplayName
 
 class RecoverySetup(BaseModel):
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 class PasswordReset(Credentials):
     recovery_code: str = Field(min_length=30, max_length=100)

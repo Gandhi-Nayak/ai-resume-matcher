@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ChevronDown, KeyRound, LogOut, Settings, UserRound} from 'lucide-react';
+import PasswordField from './PasswordField.jsx';
 
 export default function ProfileMenu({email, displayName, onSave, onSignOut, onRecovery}) {
   const menu = useRef(null);
@@ -104,8 +105,8 @@ export default function ProfileMenu({email, displayName, onSave, onSignOut, onRe
         <p>Save this one-time code somewhere private. A new code replaces the previous one.</p>
         <label>Recovery code<input readOnly value={recoveryCode} onFocus={event=>event.target.select()}/></label>
       </div> : <form className="profile-form" onSubmit={createCode}>
-        <label>Current password<input type="password" autoComplete="current-password" required minLength={12} maxLength={128}
-          value={recoveryPassword} onChange={event=>setRecoveryPassword(event.target.value)}/></label>
+        <PasswordField label="Current password" autoComplete="current-password"
+          value={recoveryPassword} onChange={event=>setRecoveryPassword(event.target.value)}/>
         {recoveryError&&<p role="alert" className="error">{recoveryError}</p>}
         <button type="submit" className="secondary" disabled={recoveryBusy}>Generate recovery code</button>
       </form>)}
