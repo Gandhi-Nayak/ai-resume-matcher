@@ -37,15 +37,20 @@ def enforce_limit(scope, identity, maximum):
 
 def issue_recovery_code(user_id, password):
     with SessionLocal() as db:
-        user = db.get(User, user_id)
-        if not user or not verify_password(password, user.password_hash):
+        credentials = db.execute(select(User.password_hash, RecoveryCredential.auth_generation)
+            .outerjoin(RecoveryCredential, RecoveryCredential.user_id == User.id)
+            .where(User.id == user_id)).one_or_none()
+        if not credentials or not verify_password(password, credentials.password_hash):
             raise HTTPException(401, 'Current password is incorrect.')
         code = secrets.token_urlsafe(32)
         digest = hashlib.sha256(code.encode()).hexdigest()
         statement = insert_for(db, RecoveryCredential).values(user_id=user_id, code_hash=digest, auth_generation=0)
-        db.execute(statement.on_conflict_do_update(
-            index_elements=[RecoveryCredential.user_id], set_={'code_hash': digest}
-        ))
+        saved = db.execute(statement.on_conflict_do_update(
+            index_elements=[RecoveryCredential.user_id], set_={'code_hash': digest},
+            where=RecoveryCredential.auth_generation == (credentials.auth_generation or 0),
+        ).returning(RecoveryCredential.user_id)).scalar_one_or_none()
+        if saved is None:
+            raise HTTPException(401, 'Password changed. Sign in again.')
         db.commit()
         return code
 

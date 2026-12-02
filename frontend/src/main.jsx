@@ -41,13 +41,21 @@ function FileField({label,value,onChange}) {
     if (!file) return;
     setError('');
     setScan(null);
+    const isPdf = /\.pdf$/i.test(file.name);
+    const host = new URL(API, window.location.href).hostname;
+    if (host.endsWith('.vercel.app') && file.size > 4 * 1024 * 1024) {
+      if (isPdf) setScan(file);
+      setError(isPdf ? 'This PDF is too large for a hosted upload. Recognize the text on this device or paste it into the text box.'
+        : 'This file is too large for a hosted upload. Use a smaller file or paste the text.');
+      return;
+    }
     setStatus('Reading file…');
     try {
       const text = await parseFile(file);
       if (active.current) onChange(text);
     } catch (err) {
       if (!active.current) return;
-      if (/\.pdf$/i.test(file.name) && /no selectable text|hosted upload limit/i.test(err.message)) {
+      if (isPdf && (/no selectable text|hosted upload limit/i.test(err.message) || err instanceof TypeError)) {
         setScan(file);
         setError('Try local text recognition for this PDF, or paste the text.');
       } else setError(err.message);

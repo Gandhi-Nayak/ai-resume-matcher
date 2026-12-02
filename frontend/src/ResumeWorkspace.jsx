@@ -145,6 +145,7 @@ export function ResumeWorkspace({request, onRestore, mode}) {
         <button className="primary" disabled={busy}>Save application details</button>
       </form>}
       <h4>Resume versions</h4>
+      {versions.length > 1 && <p>Select two versions to compare.</p>}
       <ul className="workspace-list">{versions.map(version => <li key={version.id}>
         <label><input type="checkbox" checked={compared.includes(version.id)} disabled={compared.length===2&&!compared.includes(version.id)} onChange={event=>setCompared(current=>event.target.checked?[...current,version.id]:current.filter(id=>id!==version.id))}/> {new Date(version.created_at).toLocaleString()}</label>
         <button className="secondary" onClick={()=>onRestore(version, selected.id)}>Open in optimizer</button>
