@@ -58,6 +58,12 @@ def run(url):
         expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
         expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)
         page.get_by_role('button', name='Review and export in optimizer').click()
+        editor = page.get_by_label('Editable resume')
+        page.get_by_label('Your instruction').fill('Replace "financial dashboards" with "reporting dashboards"')
+        page.get_by_role('button', name='Send instruction').click()
+        expect(page.get_by_role('textbox', name='Proposed version')).to_have_value(re.compile('reporting dashboards'))
+        expect(editor).to_have_value(re.compile('financial dashboards'))
+        page.get_by_role('button', name='Discard proposal').click()
         page.get_by_label('Resume template').select_option('early-career')
         expect(page.locator('.resume-paper--early-career')).to_be_visible()
         for fmt in ['PDF', 'DOCX']:

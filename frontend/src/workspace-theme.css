@@ -121,3 +121,21 @@ button.overview-metric:hover { border-color: #70a58a; background: #fcfefb; }
   .overview-metric { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+
+.resume-chat { margin-top: 18px; }
+.resume-chat-heading { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
+.resume-chat-heading > span { display: grid; place-items: center; padding: 10px; border-radius: 10px; background: #e1efe7; color: var(--forest-dark); }
+.resume-chat-heading h3 { margin: 0; }
+.resume-chat-heading p { margin: 3px 0 0; color: var(--muted-ink); font-size: 13px; }
+.resume-chat-feed { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; padding: 8px; background: #f4f8f4; border-radius: 10px; }
+.resume-chat-message { justify-self: start; max-width: 86%; padding: 8px 11px; background: #fff; border: 1px solid var(--line); border-radius: 9px; overflow-wrap: anywhere; }
+.resume-chat-message--user { justify-self: end; background: #e1efe7; }
+.resume-chat-message strong { font-size: 12px; }
+.resume-chat-message p { margin: 4px 0 0; font-size: 13px; }
+.resume-chat-form,.resume-chat-proposal { display: grid; gap: 9px; margin-top: 12px; }
+.resume-chat-form label,.resume-chat-proposal label { font-size: 13px; font-weight: 700; }
+.resume-chat-form .primary { justify-self: start; margin-bottom: 0; }
+.resume-chat-form small { display: flex; gap: 5px; align-items: center; color: var(--muted-ink); }
+.resume-chat-proposal h4 { margin: 2px 0; }
+.resume-chat-suggestions,.resume-chat-status { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.resume-chat-suggestions .secondary,.resume-chat-status .secondary { margin: 0; padding: 7px 10px; }

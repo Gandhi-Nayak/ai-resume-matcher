@@ -345,3 +345,95 @@ export function carryPlannedProjects(previous, draft) {
   sections.set(proposedProjectsHeading, plans);
   return templateTextFromSections(sections);
 }
+
+const chatSections = {
+  project: 'PROJECTS', projects: 'PROJECTS', experience: 'EXPERIENCE',
+  education: 'EDUCATION', skills: 'SKILLS', summary: 'PROFESSIONAL SUMMARY',
+  certifications: 'CERTIFICATIONS',
+};
+
+export function resumeChatEvidence(draft) {
+  return [...readResume(draft)]
+    .filter(([key]) => key !== proposedProjectsHeading)
+    .flatMap(([, lines]) => lines.filter(line => bulletPrefix.test(line)));
+}
+
+export function reviseResumeFromPrompt({draft, jd, prompt}, relevance = new Map()) {
+  const instructions = readInstructions(prompt);
+  const changes = [];
+  const source = draft.trim();
+  if (!source) return {message: 'Load or create a draft in the optimizer first.'};
+
+  const literal = prompt.match(/^\s*(?:replace|change)\s+["“]([^"”]+)["”]\s+(?:with|to)\s+["“]([^"”]+)["”]\s*[.!]?\s*$/i);
+  if (literal) {
+    const [, original, replacement] = literal;
+    const offset = draft.indexOf(original);
+    if (offset < 0) return {message: 'That exact wording is not in this draft. Copy the phrase from the editor and try again.'};
+    if (draft.indexOf(original, offset + original.length) >= 0) {
+      return {message: 'That wording occurs more than once. Quote a longer passage so I can identify one place to edit.'};
+    }
+    if (original === replacement) return {message: 'Both quoted phrases are the same.'};
+    return {draft: draft.slice(0, offset) + replacement + draft.slice(offset + original.length), message: 'Replaced the quoted wording with the text you supplied. Review it before applying.'};
+  }
+
+  const tailor = /\b(?:tailor|align|optimi[sz]e)\b[\s\S]*\b(?:jd|job description|job posting)\b/i.test(prompt);
+  if (tailor && !jd.trim()) return {message: 'Add a job description above the editor, then ask me to tailor the draft to it.'};
+  const initial = tailor ? tailorExistingResume(draft, jd).draft : draft;
+  if (tailor && initial !== draft) changes.push('Tailored headings and supported skills to the job description');
+  let sections = readResume(initial);
+  const move = prompt.match(/\b(?:put|move|place)\s+(?:the\s+)?(skills|education|projects?|experience|summary|certifications)\s+(?:first|at the top|up)\b/i);
+  const first = chatSections[move?.[1].toLowerCase()] || chatSections[instructions.first];
+  const firstKey = first === 'EDUCATION' && !sections.has(first) && sections.has('EDUCATION & CERTIFICATIONS')
+    ? 'EDUCATION & CERTIFICATIONS' : first;
+  if (firstKey && sections.get(firstKey)?.some(Boolean)) {
+    const keys = [...sections.keys()].filter(key => key !== 'header');
+    if (keys[0] !== firstKey) {
+      sections = new Map([['header', sections.get('header')], [firstKey, sections.get(firstKey)],
+        ...[...sections].filter(([key]) => key !== 'header' && key !== firstKey)]);
+      changes.push(`Moved ${firstKey.toLowerCase()} to the top of the resume body`);
+    }
+  }
+  if (instructions.noSummary && sections.get('PROFESSIONAL SUMMARY')?.some(Boolean)) {
+    sections.delete('PROFESSIONAL SUMMARY');
+    changes.push('Removed the professional summary');
+  }
+  const directLimit = /\b(?:shorten|trim|make (?:it|this draft) (?:shorter|more concise))\b/i.test(prompt);
+  const limit = instructions.limit ?? (directLimit ? 3 : null);
+  const requestedArea = prompt.match(/\b(?:shorten|trim|rewrite|polish)\s+(?:my\s+|the\s+)?(projects?|experience)\b/i);
+  const area = chatSections[requestedArea?.[1].toLowerCase()];
+  const polish = /\b(?:rewrite|polish|action verbs|action bullets|more professional)\b/i.test(prompt);
+  const focus = instructions.focus;
+  const edited = new Set();
+  const score = line => (relevance.get(line) ?? 0) + 1.25 * instructionRelevance(line, focus);
+
+  for (const key of ['EXPERIENCE', 'PROJECTS', 'ADDITIONAL EXPERIENCE']) {
+    const lines = sections.get(key);
+    if (!lines || (area && area !== key) || (!limit && !polish && !focus)) continue;
+    const revised = [];
+    for (let start = 0; start < lines.length;) {
+      if (!bulletPrefix.test(lines[start])) {
+        revised.push(lines[start++]);
+        continue;
+      }
+      let end = start + 1;
+      while (end < lines.length && bulletPrefix.test(lines[end])) end++;
+      let group = lines.slice(start, end);
+      if (focus) group.sort((a, b) => score(b) - score(a));
+      if (limit) group = group.slice(0, limit);
+      if (polish) group = group.map(line => {
+        const text = line.replace(bulletPrefix, '').trim();
+        return text ? `• ${writeBullet(text)}` : line;
+      });
+      revised.push(...group);
+      start = end;
+    }
+    if (revised.join('\n') !== lines.join('\n')) {
+      sections.set(key, revised);
+      edited.add(key.toLowerCase());
+    }
+  }
+
+  if (edited.size) changes.push(`Updated the bullets in ${[...edited].join(' and ')}`);
+  if (!changes.length) return {message: 'I did not find an applicable edit. Try “Put education first”, “Use 2 bullets per entry”, or “Emphasize SQL”. For an exact edit, ask me to replace one quoted phrase with another.'};
+  return {draft: templateTextFromSections(sections), message: changes.join('. ') + '.'};
+}
