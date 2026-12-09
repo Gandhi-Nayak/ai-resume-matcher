@@ -8,7 +8,7 @@ import Dashboard from './Dashboard.jsx';
 import PortfolioProjects from './PortfolioProjects.jsx';
 import PortfolioWorkspace from './PortfolioWorkspace.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
-import PasswordField from './PasswordField.jsx';
+import AuthPage from './AuthPage.jsx';
 import {MatchComparison, ResumeWorkspace, SaveResume} from './ResumeWorkspace.jsx';
 import {addConfirmedSkill, buildResume, organizeFacts, detectedSkills, appendCompletedProject, appendPlannedProject, carryPlannedProjects, resumeTemplateRows, resumeTemplateText, tailorExistingResume} from './resume-draft.js';
 const sampleResume = 'Casey Example\n\nEXPERIENCE\nData Analyst Intern\n• Built weekly sales dashboards with SQL.\n• Automated a recurring report with Python.\n\nSKILLS\nSQL, Python, Excel';
@@ -279,10 +279,7 @@ function TailoringReview({tailoring, onConfirm, onOpen}) {
   </section>;
 }
 
-function App(){const [account,setAccount]=useState(sessionStorage.getItem('resumeiq_email')||''),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authMode,setAuthMode]=useState('login'),[rewrites,setRewrites]=useState([]);const [tab,setTab]=useState('overview'),[resume,setResume]=useState(''),[jd,setJd]=useState(''),[other,setOther]=useState(''),[result,setResult]=useState(null),[comparison,setComparison]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[roles,setRoles]=useState([{title:'Previous role',start:'2021-01',end:'2022-12'},{title:'Next role',start:'2023-04',end:''}]),[gaps,setGaps]=useState(null);
-const [authName, setAuthName] = useState('');
-const [recoveryCode, setRecoveryCode] = useState('');
-const [authNotice, setAuthNotice] = useState('');
+function App(){const [account,setAccount]=useState(sessionStorage.getItem('resumeiq_email')||''),[rewrites,setRewrites]=useState([]);const [tab,setTab]=useState('overview'),[resume,setResume]=useState(''),[jd,setJd]=useState(''),[other,setOther]=useState(''),[result,setResult]=useState(null),[comparison,setComparison]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[roles,setRoles]=useState([{title:'Previous role',start:'2021-01',end:'2022-12'},{title:'Next role',start:'2023-04',end:''}]),[gaps,setGaps]=useState(null);
 const [displayName, setDisplayName] = useState(sessionStorage.getItem('resumeiq_name') || '');
 const profileVersion = useRef(0);
 
@@ -379,13 +376,13 @@ function optimizeCurrentDraft() {
   setTailoring({...next, addedSkills: [...retained, ...next.addedSkills], resume, jd});
   return next.draft;
 }
-const authenticate=async()=>{setError('');setAuthNotice('');setBusy(true);try{
-  if (authMode==='recover') {
-    await post('/auth/reset-password',{email:authEmail,password:authPassword,recovery_code:recoveryCode.trim()});
-    setAuthPassword('');setRecoveryCode('');setAuthMode('login');setAuthNotice('Password reset. Sign in with your new password.');
-    return;
-  }
-  const result=await post('/auth/'+authMode,{email:authEmail,password:authPassword,...(authMode==='register'&&{display_name:authName.trim()})});sessionStorage.setItem('resumeiq_token',result.access_token);sessionStorage.setItem('resumeiq_email',result.email);storeDisplayName(result.display_name);setAccount(result.email);setAuthPassword('');}catch(e){setError(e.message)}finally{setBusy(false)}};
+function acceptAccount(account) {
+  sessionStorage.setItem('resumeiq_token',account.access_token);
+  sessionStorage.setItem('resumeiq_email',account.email);
+  storeDisplayName(account.display_name);
+  setAccount(account.email);
+}
+
 const approveRewrite=(item)=>{const lines=draft.split('\n');const i=item.line-1;if(lines[i]?.trim()===item.original){lines[i]=item.suggested;setDraft(lines.join('\n'));setRewrites(rewrites.filter(x=>x.line!==item.line));}else setError('Resume editor has changed. Regenerate suggestions before applying.');};
 const run=async fn=>{setError('');setBusy(true);try{await fn()}catch(e){setError(e.message)}finally{setBusy(false)}};
 async function exportAs(format, preview = null) {
@@ -413,25 +410,7 @@ async function exportAs(format, preview = null) {
   } catch (err) {setError(err.message);}
 }
 const tabs=[['overview',LayoutGrid,'Overview'],['generate',Sparkles,'AI Resume Builder'],['match',ScanSearch,'JD Matching'],['compare',Users,'Compare Candidates'],['optimize',Sparkles,'Resume Optimizer'],['gaps',CalendarClock,'Career Gaps'],['library',FolderOpen,'My Resumes'],['applications',BriefcaseBusiness,'Applications'],['portfolio',FolderOpen,'Portfolio Workspace']];
-if(!account)return <div className="auth-page"><div className="auth-card">
-  <h1>ResumeIQ</h1>
-  <p>{authMode==='login'?'Sign in':authMode==='register'?'Create account':'Reset password with your recovery code'}</p>
-  {authNotice&&<p role="status">{authNotice}</p>}
-  {error&&<p className="error" role="alert">{error}</p>}
-  <form onSubmit={event=>{event.preventDefault();authenticate()}}>
-    {authMode==='register'&&<><label htmlFor="signup-name">Name</label><input id="signup-name" autoComplete="name" required maxLength={100} value={authName} onChange={event=>setAuthName(event.target.value)}/></>}
-    <label htmlFor="account-email">Email</label><input id="account-email" type="email" autoComplete="email" required value={authEmail} onChange={event=>setAuthEmail(event.target.value)}/>
-    {authMode==='recover'&&<><label htmlFor="auth-recovery-code">Recovery code</label><input id="auth-recovery-code" autoComplete="off" required minLength={30} maxLength={100} value={recoveryCode} onChange={event=>setRecoveryCode(event.target.value)}/></>}
-    <PasswordField key={authMode} label={authMode==='recover'?'New password':'Password'}
-      autoComplete={authMode==='login'?'current-password':'new-password'}
-      value={authPassword} onChange={event=>setAuthPassword(event.target.value)}/>
-    <button className="primary" disabled={busy||(authMode==='register'&&!authName.trim())}>{busy?'Please wait…':authMode==='login'?'Sign in':authMode==='register'?'Create account':'Reset password'}</button>
-  </form>
-  <div className="actions">
-    <button className="secondary" type="button" onClick={()=>{setError('');setAuthMode(authMode==='login'?'register':'login')}}>{authMode==='login'?'Create an account':'Back to sign in'}</button>
-    {authMode==='login'&&<button className="secondary" type="button" onClick={()=>{setError('');setAuthPassword('');setAuthMode('recover')}}>Use a recovery code</button>}
-  </div>
-</div></div>;
+if (!account) return <AuthPage post={post} onAuthenticated={acceptAccount}/>;
 const navigationGroups = [
   ['Workspace', ['overview','match','generate','optimize']],
   ['Career tools', ['library','applications','portfolio','compare','gaps']],

@@ -30,7 +30,8 @@ def run(url):
         page.goto(url)
         page.get_by_role('button', name='Create an account').click()
         page.get_by_label('Name', exact=True).fill('Casey Example')
-        page.get_by_label('Email', exact=True).fill(f'ui-{uuid4().hex}@example.com')
+        email = f'ui-{uuid4().hex}@example.com'
+        page.get_by_label('Email', exact=True).fill(email)
         password = page.get_by_label('Password', exact=True)
         password.fill(token_urlsafe(6))
         expect(password).to_have_attribute('minlength', '8')
@@ -39,6 +40,7 @@ def run(url):
         expect(password).to_have_attribute('type', 'text')
         page.get_by_role('button', name='Hide password').click()
         expect(password).to_have_attribute('type', 'password')
+        page.get_by_label('Remember my email on this device').check()
         page.get_by_role('button', name='Create account', exact=True).click()
         expect(page.locator('.profile-trigger')).to_contain_text('Casey Example', timeout=30000)
         expect(page.get_by_text('Matcher & Optimizer', exact=True)).to_be_visible()
@@ -76,6 +78,10 @@ def run(url):
         page.get_by_role('button', name='View versions').click()
         page.get_by_role('button', name='Open in optimizer').click()
         expect(page.get_by_label('Editable resume')).to_have_value(re.compile('financial dashboards'))
+        page.locator('.profile-trigger').click()
+        page.get_by_role('button', name='Sign out', exact=True).click()
+        expect(page.get_by_label('Email', exact=True)).to_have_value(email)
+        expect(page.get_by_label('Password', exact=True)).to_have_value('')
         print('Signup, PDF upload, evidence, before/after, templates, export and saved versions passed.')
 
 

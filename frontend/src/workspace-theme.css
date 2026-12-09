@@ -43,18 +43,16 @@
   margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 .workspace-shell .upload:focus-within { outline: 2px solid var(--forest); outline-offset: 3px; }
-.workspace-shell .primary,.auth-page .primary { background: var(--forest); color: white; }
-.workspace-shell .primary:hover,.auth-page .primary:hover { background: var(--forest-dark); }
-.workspace-shell .secondary,.auth-page .secondary { background: #e6f0e9; color: var(--forest-dark); }
-.workspace-shell .secondary:hover,.auth-page .secondary:hover { background: #d6e9db; }
+.workspace-shell .primary { background: var(--forest); color: white; }
+.workspace-shell .primary:hover { background: var(--forest-dark); }
+.workspace-shell .secondary { background: #e6f0e9; color: var(--forest-dark); }
+.workspace-shell .secondary:hover { background: #d6e9db; }
 .workspace-shell .actions { flex-wrap: wrap; align-items: center; }
 .workspace-shell .score-ring { background: conic-gradient(#389777 var(--score),#ecf3ee 0); }
 .workspace-shell .suggestion { background: #f1f6f2; }
 .workspace-shell .profile-avatar { background: #e1efe7; color: var(--forest-dark); }
 .workspace-shell .profile-trigger { border-color: var(--line); color: var(--ink); }
 .workspace-shell footer { border-color: var(--line); color: var(--muted-ink); }
-.auth-page { background: #edf4ed; }
-.auth-card { border-color: var(--line); border-radius: 22px; box-shadow: 0 18px 55px #15382c16; }
 
 .overview-hero {
   display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(205px, .75fr); align-items: center; gap: 30px;
