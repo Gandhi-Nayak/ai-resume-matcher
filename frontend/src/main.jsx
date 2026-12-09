@@ -1,14 +1,18 @@
 import {readInstructions} from './resume-instructions.js';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {FileText,ScanSearch,Users,CalendarClock,Download,Upload,ShieldCheck,Sparkles,FolderOpen,BriefcaseBusiness} from 'lucide-react';
+import {FileText,ScanSearch,Users,CalendarClock,Download,Upload,ShieldCheck,Sparkles,LayoutGrid,Menu,FolderOpen,BriefcaseBusiness} from 'lucide-react';
 import './style.css';
+import './workspace-theme.css';
+import Dashboard from './Dashboard.jsx';
 import PortfolioProjects from './PortfolioProjects.jsx';
 import PortfolioWorkspace from './PortfolioWorkspace.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
 import PasswordField from './PasswordField.jsx';
 import {MatchComparison, ResumeWorkspace, SaveResume} from './ResumeWorkspace.jsx';
 import {addConfirmedSkill, buildResume, organizeFacts, detectedSkills, appendCompletedProject, appendPlannedProject, carryPlannedProjects, resumeTemplateRows, resumeTemplateText, tailorExistingResume} from './resume-draft.js';
+const sampleResume = 'Casey Example\n\nEXPERIENCE\nData Analyst Intern\n• Built weekly sales dashboards with SQL.\n• Automated a recurring report with Python.\n\nSKILLS\nSQL, Python, Excel';
+const sampleJob = 'Junior Data Analyst\nBuild dashboards and recurring reports with SQL and Python. Use Tableau to present sales trends to stakeholders.';
 const API=import.meta.env.VITE_API_URL?`${import.meta.env.VITE_API_URL.replace(/\/$/,'')}/api`:'/api';
 const authHeaders=()=>({'Authorization':'Bearer '+(sessionStorage.getItem('resumeiq_token')||'')});
 async function request(path, method='GET', data) {
@@ -275,7 +279,7 @@ function TailoringReview({tailoring, onConfirm, onOpen}) {
   </section>;
 }
 
-function App(){const [account,setAccount]=useState(sessionStorage.getItem('resumeiq_email')||''),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authMode,setAuthMode]=useState('login'),[rewrites,setRewrites]=useState([]);const [tab,setTab]=useState('match'),[resume,setResume]=useState(''),[jd,setJd]=useState(''),[other,setOther]=useState(''),[result,setResult]=useState(null),[comparison,setComparison]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[roles,setRoles]=useState([{title:'Previous role',start:'2021-01',end:'2022-12'},{title:'Next role',start:'2023-04',end:''}]),[gaps,setGaps]=useState(null);
+function App(){const [account,setAccount]=useState(sessionStorage.getItem('resumeiq_email')||''),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authMode,setAuthMode]=useState('login'),[rewrites,setRewrites]=useState([]);const [tab,setTab]=useState('overview'),[resume,setResume]=useState(''),[jd,setJd]=useState(''),[other,setOther]=useState(''),[result,setResult]=useState(null),[comparison,setComparison]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[roles,setRoles]=useState([{title:'Previous role',start:'2021-01',end:'2022-12'},{title:'Next role',start:'2023-04',end:''}]),[gaps,setGaps]=useState(null);
 const [authName, setAuthName] = useState('');
 const [recoveryCode, setRecoveryCode] = useState('');
 const [authNotice, setAuthNotice] = useState('');
@@ -317,6 +321,7 @@ function signOut() {
 
 const [tailoring, setTailoring] = useState(null);
 const [savedResumeId, setSavedResumeId] = useState(null);
+const mobileNavigation = useRef(null);
 const [draftMatch, setDraftMatch] = useState(null);
 const [template, setTemplate] = useState('classic');
 const [importReview, setImportReview] = useState(false);
@@ -328,7 +333,8 @@ const matchTailoring = tailoring?.resume === resume && tailoring?.jd === jd ? ta
 const currentBaseline = result?.inputResume === resume && result?.inputJd === jd ? result : null;
 function analyzeAndTailor() {
   run(async () => {
-    const match = await post('/match', {resume, jd});
+    const isSample = resume === sampleResume && jd === sampleJob;
+    const match = await post(isSample ? '/match/preview' : '/match', {resume, jd});
     const next = tailorExistingResume(resume, jd);
     setResult({...match, inputResume: resume, inputJd: jd});
     setTailoring({...next, resume, jd});
@@ -406,7 +412,7 @@ async function exportAs(format, preview = null) {
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   } catch (err) {setError(err.message);}
 }
-const tabs=[['generate',Sparkles,'AI Resume Builder'],['match',ScanSearch,'JD Matching'],['compare',Users,'Compare Candidates'],['optimize',Sparkles,'Resume Optimizer'],['gaps',CalendarClock,'Career Gaps'],['library',FolderOpen,'My Resumes'],['applications',BriefcaseBusiness,'Applications'],['portfolio',FolderOpen,'Portfolio Workspace']];
+const tabs=[['overview',LayoutGrid,'Overview'],['generate',Sparkles,'AI Resume Builder'],['match',ScanSearch,'JD Matching'],['compare',Users,'Compare Candidates'],['optimize',Sparkles,'Resume Optimizer'],['gaps',CalendarClock,'Career Gaps'],['library',FolderOpen,'My Resumes'],['applications',BriefcaseBusiness,'Applications'],['portfolio',FolderOpen,'Portfolio Workspace']];
 if(!account)return <div className="auth-page"><div className="auth-card">
   <h1>ResumeIQ</h1>
   <p>{authMode==='login'?'Sign in':authMode==='register'?'Create account':'Reset password with your recovery code'}</p>
@@ -426,8 +432,60 @@ if(!account)return <div className="auth-page"><div className="auth-card">
     {authMode==='login'&&<button className="secondary" type="button" onClick={()=>{setError('');setAuthPassword('');setAuthMode('recover')}}>Use a recovery code</button>}
   </div>
 </div></div>;
-return <div className="app"><aside className="sidebar"><div className="brand"><div className="brand-icon"><FileText size={24}/></div><div><b>ResumeIQ</b><small>Matcher & Optimizer</small></div></div><p className="nav-label">WORKSPACE</p><nav>{tabs.map(([key,Icon,label])=><button key={key} className={tab===key?'active':''} onClick={()=>{setTab(key);setError('')}}><Icon size={19}/>{label}</button>)}</nav><div className="sidebar-bottom"><ShieldCheck size={20}/><div><b>Evidence-first AI</b><p>No fabricated experience or skills. You approve every change.</p></div></div></aside><main><header><div><span className="eyebrow">AI RESUME INTELLIGENCE</span><h1>{tabs.find(t=>t[0]===tab)[2]}</h1><p className="subtitle">{tab==='generate'?'Create a resume from your confirmed details.':tab==='match'?'Understand how your resume aligns with a target job.':tab==='compare'?'Compare two candidates using the same job description.':tab==='optimize'?'Refine your resume while keeping every claim accurate.':tab==='gaps'?'Identify unexplained periods and document genuine activities.':tab==='library'?'Reopen and compare your saved resume versions.':tab==='applications'?'Track your applications and interviews.':'Track project milestones and record your results.'}</p></div><ProfileMenu email={account} displayName={displayName} onSave={saveDisplayName} onSignOut={signOut} onRecovery={password=>post('/auth/recovery-code',{password})}/></header>{error&&<div className="error" role="alert">{error}</div>}
-{tab==='generate'&&<Generator onUse={(text,target)=>{setSavedResumeId(null);setResume(text);setDraft(text);setJd(target);setRewrites([]);setResult(null);setTailoring(null);setTab('optimize')}}/>}{tab==='match'&&<><div className="two-col"><FileField label="Candidate resume" value={resume} onChange={setResume}/><FileField label="Job description" value={jd} onChange={setJd}/></div>{resume.trim()&&<details className="panel workspace-panel" open={importReview} onToggle={event=>setImportReview(event.currentTarget.open)}><summary>Review detected resume sections</summary><p>Edit the candidate resume above to correct headings or misplaced text before matching.</p><ResumePreview text={resume}/></details>}<button className="primary" disabled={busy||!resume.trim()||!jd.trim()} onClick={analyzeAndTailor}>{busy?'Analyzing...':'Analyze and tailor resume'} <ScanSearch size={17}/></button><Score data={result?.inputResume === resume && result?.inputJd === jd ? result : null}/><TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill} onOpen={()=>{setSavedResumeId(null);setDraft(matchTailoring.draft);setRewrites([]);setTab('optimize')}}/>{matchTailoring&&<PortfolioProjects onTrack={trackPortfolio} key={jd} jd={jd} facts={matchTailoring.draft} onAddPlan={idea=>setTailoring(current=>({...current,draft:appendPlannedProject(current.draft,idea)}))} onAdd={(title, details, month)=>setTailoring(current=>({...current,draft:appendCompletedProject(current.draft,title,details,month)}))}/>}</>}
+const navigationGroups = [
+  ['Workspace', ['overview','match','generate','optimize']],
+  ['Career tools', ['library','applications','portfolio','compare','gaps']],
+];
+const selectedTab = tabs.find(([key])=>key===tab);
+const subtitles = {
+  overview:'Your resumes, matches and applications in one place.',
+  match:'See how your experience aligns with a target job.',
+  generate:'Build a resume from your confirmed experience.',
+  compare:'Compare two candidates against the same job description.',
+  optimize:'Review changes, choose a template and export your draft.',
+  gaps:'Identify gaps and document genuine activities.',
+  library:'Reopen and compare your saved resume versions.',
+  applications:'Track applications and upcoming interviews.',
+  portfolio:'Track project milestones and record your results.',
+};
+function navigate(key) {
+  setTab(key);
+  setError('');
+  window.scrollTo({top:0});
+}
+function renderNavigation(close) {
+  return navigationGroups.map(([group, keys])=><div className="workspace-nav-group" key={group}>
+    <p className="nav-label">{group}</p>
+    {keys.map(key=>{
+      const [, Icon, label] = tabs.find(item=>item[0]===key);
+      return <button type="button" key={key} className={tab===key?'active':''} aria-current={tab===key?'page':undefined}
+        onClick={()=>{navigate(key);close?.()}}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>;
+    })}
+  </div>);
+}
+return <div className="app workspace-shell"><aside className="sidebar">
+  <div className="brand"><div className="brand-icon"><FileText size={23}/></div><div><b>ResumeIQ</b><small>Matcher & Optimizer</small></div></div>
+  <nav className="desktop-nav" aria-label="Workspace navigation">{renderNavigation()}</nav>
+  <details className="mobile-nav" ref={mobileNavigation} onKeyDown={event=>{
+    if (event.key==='Escape') {
+      mobileNavigation.current.open=false;
+      mobileNavigation.current.querySelector('summary').focus();
+    }
+  }}>
+    <summary><Menu size={20} aria-hidden="true"/> <span>Workspace menu</span></summary>
+    <nav aria-label="Mobile workspace navigation">{renderNavigation(()=>mobileNavigation.current?.removeAttribute('open'))}</nav>
+  </details>
+  <div className="sidebar-bottom"><ShieldCheck size={19}/><div><b>Evidence-first AI</b><p>You review changes before exporting.</p></div></div>
+</aside><main>
+<header className="workspace-header"><div><h1>{selectedTab[2]}</h1><p className="subtitle">{subtitles[tab]}</p></div>
+  <ProfileMenu email={account} displayName={displayName} onSave={saveDisplayName} onSignOut={signOut} onRecovery={password=>post('/auth/recovery-code',{password})}/>
+</header>
+{error&&<div className="error" role="alert">{error}</div>}
+{tab==='overview'&&<Dashboard request={request} onNavigate={navigate} onRestore={restoreResume} hasDraft={Boolean(draft.trim())}/>}
+{tab==='generate'&&<Generator onUse={(text,target)=>{setSavedResumeId(null);setResume(text);setDraft(text);setJd(target);setRewrites([]);setResult(null);setTailoring(null);setTab('optimize')}}/>}{tab==='match'&&<>{!resume.trim()&&!jd.trim()&&<div className="match-start"><p>Use a sample to try matching before uploading your own documents.</p><button className="secondary" type="button" onClick={()=>{
+  setResume(sampleResume);
+  setJd(sampleJob);
+}}>Try sample resume and job</button></div>}<div className="two-col"><FileField label="Candidate resume" value={resume} onChange={setResume}/><FileField label="Job description" value={jd} onChange={setJd}/></div>{resume.trim()&&<details className="panel workspace-panel" open={importReview} onToggle={event=>setImportReview(event.currentTarget.open)}><summary>Review detected resume sections</summary><p>Edit the candidate resume above to correct headings or misplaced text before matching.</p><ResumePreview text={resume}/></details>}<button className="primary" disabled={busy||!resume.trim()||!jd.trim()} onClick={analyzeAndTailor}>{busy?'Analyzing...':'Analyze and tailor resume'} <ScanSearch size={17}/></button><Score data={result?.inputResume === resume && result?.inputJd === jd ? result : null}/><TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill} onOpen={()=>{setSavedResumeId(null);setDraft(matchTailoring.draft);setRewrites([]);setTab('optimize')}}/>{matchTailoring&&<PortfolioProjects onTrack={trackPortfolio} key={jd} jd={jd} facts={matchTailoring.draft} onAddPlan={idea=>setTailoring(current=>({...current,draft:appendPlannedProject(current.draft,idea)}))} onAdd={(title, details, month)=>setTailoring(current=>({...current,draft:appendCompletedProject(current.draft,title,details,month)}))}/>}</>}
 {tab==='match'&&matchTailoring&&<MatchComparison before={currentBaseline} comparison={draftMatch?.text===matchTailoring.draft&&draftMatch.jd===jd?draftMatch.comparison:null} busy={busy} onCompare={()=>run(()=>compareDraft(matchTailoring.draft))}/>}
 {(tab==='library'||tab==='applications')&&<ResumeWorkspace key={tab} mode={tab} request={request} onRestore={restoreResume}/>}
 {tab==='portfolio'&&<PortfolioWorkspace request={request} onComplete={project=>{

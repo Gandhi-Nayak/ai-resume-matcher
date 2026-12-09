@@ -82,6 +82,8 @@ export function SaveResume({text, jd, request, activeId, onSaved}) {
 export function ResumeWorkspace({request, onRestore, mode}) {
   const [folders, setFolders] = useState([]);
   const [history, setHistory] = useState([]);
+  const [query, setQuery] = useState('');
+  const [stage, setStage] = useState('');
   const [selected, setSelected] = useState(null);
   const [versions, setVersions] = useState([]);
   const [compared, setCompared] = useState([]);
@@ -126,17 +128,23 @@ export function ResumeWorkspace({request, onRestore, mode}) {
       if (selected?.id === folder.id) {setSelected(null); setVersions([]); setCompared([])}
     });
   }
+  const shown = folders.filter(item => (!stage || item.status===stage) &&
+    [item.title,item.company,item.role].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   return <>
     {error && <p role="alert" className="error">{error}</p>}
     {message && <p role="status">{message}</p>}
     <section className="panel">
-      {folders.length ? <ul className="workspace-list">{folders.map(folder => <li key={folder.id}>
+      {folders.length > 0 && <div className="workspace-filters">
+        <label>Search {mode==='applications'?'applications':'resumes'}<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Title, company or role"/></label>
+        {mode==='applications'&&<label>Filter by status<select value={stage} onChange={event=>setStage(event.target.value)}><option value="">All statuses</option>{statuses.map(item=><option key={item}>{item}</option>)}</select></label>}
+      </div>}
+      {shown.length ? <ul className="workspace-list">{shown.map(folder => <li key={folder.id}>
         <div><strong>{folder.title}</strong><p>{[folder.company, folder.role, mode === 'applications' ? folder.status : `${folder.version_count} version(s)`, folder.interview_date && `Interview ${folder.interview_date}`].filter(Boolean).join(' · ')}</p></div>
         <div className="actions">
           <button className="secondary" disabled={busy} onClick={()=>open(folder)}>{mode === 'applications' ? 'Manage application' : 'View versions'}</button>
           <button className="secondary" disabled={busy} onClick={()=>remove(folder)}>Delete</button>
         </div>
-      </li>)}</ul> : <p>Save a resume version from the optimizer to start your workspace.</p>}
+      </li>)}</ul> : <p>{folders.length?'No results match these filters.':'Save a resume version from the optimizer to start your workspace.'}</p>}
     </section>
     {selected && <section className="panel workspace-panel">
       <h3>{selected.title}</h3>

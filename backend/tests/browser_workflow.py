@@ -42,6 +42,8 @@ def run(url):
         page.get_by_role('button', name='Create account', exact=True).click()
         expect(page.locator('.profile-trigger')).to_contain_text('Casey Example', timeout=30000)
         expect(page.get_by_text('Matcher & Optimizer', exact=True)).to_be_visible()
+        expect(page.get_by_role('heading', name='Overview', exact=True)).to_be_visible()
+        page.get_by_role('button', name='Match a resume').click()
         page.locator('input[type=file]').first.set_input_files(
             {'name': 'example.pdf', 'mimeType': 'application/pdf', 'buffer': sample_resume()}
         )

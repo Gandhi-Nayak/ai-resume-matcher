@@ -37,10 +37,10 @@ def version_data(row):
 
 def list_resumes(user_id):
     with SessionLocal() as db:
-        counts = select(ResumeVersion.folder_id, func.count().label('count')).group_by(ResumeVersion.folder_id).subquery()
+        counts = select(ResumeVersion.folder_id, func.count().label('count'), func.max(ResumeVersion.id).label('latest')).group_by(ResumeVersion.folder_id).subquery()
         query = select(ResumeFolder, counts.c.count).join(counts, counts.c.folder_id == ResumeFolder.id, isouter=True)
         return [{**application_data(row), 'version_count': count or 0} for row, count in db.execute(
-            query.where(ResumeFolder.user_id == user_id).order_by(ResumeFolder.id.desc())
+            query.where(ResumeFolder.user_id == user_id).order_by(counts.c.latest.desc().nulls_last(), ResumeFolder.id.desc())
         )]
 
 def get_versions(user_id, folder_id):
