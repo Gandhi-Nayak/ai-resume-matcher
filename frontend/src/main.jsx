@@ -1,3 +1,4 @@
+import {readInstructions} from './resume-instructions.js';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {FileText,ScanSearch,Users,CalendarClock,Download,Upload,ShieldCheck,Sparkles,FolderOpen,BriefcaseBusiness} from 'lucide-react';
@@ -113,6 +114,8 @@ function Generator({onUse}) {
   const [facts, setFacts] = useState('');
   const [jd, setJd] = useState('');
   const [layout, setLayout] = useState('full');
+  const [prompt, setPrompt] = useState('');
+  const applied = readInstructions(prompt).applied;
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
@@ -134,7 +137,7 @@ function Generator({onUse}) {
     setStatus('Loading AI model…');
     setDraftJob(jd.trim());
     setDraftRole(role.trim());
-    const input = {role:role.trim(), facts:facts.trim(), jd:jd.trim(), layout,
+    const input = {role:role.trim(), facts:facts.trim(), jd:jd.trim(), layout, prompt:prompt.trim(),
       name:name.trim(), contact:contact.trim(), skills:skills.trim(), projects:projects.trim(), education:education.trim()};
     const fallback = () => {
       worker.current?.terminate();
@@ -195,6 +198,14 @@ function Generator({onUse}) {
           <textarea id="ai-projects" rows={4} maxLength={8000} value={projects} onChange={e => setProjects(e.target.value)} placeholder="Start with Project title: what you built. Add tools and results on the following lines."/>
           <label htmlFor="ai-education">Education and certifications</label>
           <textarea id="ai-education" rows={3} maxLength={4000} value={education} onChange={e => setEducation(e.target.value)}/>
+          <label htmlFor="ai-instructions">Instructions for the AI (optional)</label>
+          <textarea id="ai-instructions" rows={3} maxLength={1000} value={prompt} onChange={e=>setPrompt(e.target.value)}
+            aria-describedby="ai-instructions-help" placeholder="Emphasize SQL reporting. Put projects first. Use 2 bullets per project."/>
+          <small id="ai-instructions-help">Guide the focus, section order, bullet count or summary. Enter your actual experience in the fields above.</small>
+          {prompt.trim() && <div className="note" aria-live="polite">
+            {applied.length ? <ul>{applied.map(instruction=><li key={instruction}>{instruction}</li>)}</ul>
+              : 'Try an instruction such as “Highlight testing”, “Put education first”, or “Skip the summary”.'}
+          </div>}
           <label htmlFor="ai-layout">Draft length</label>
           <select id="ai-layout" value={layout} onChange={e => setLayout(e.target.value)}>
             <option value="full">All details</option>

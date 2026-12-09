@@ -1,3 +1,4 @@
+import {instructionRelevance, readInstructions} from './resume-instructions.js';
 import skillAliases from './resume-skills.json';
 
 const displayNames = {
@@ -78,7 +79,7 @@ function writeBullet(line) {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-function formatEvidence(key, lines, rank, concise) {
+function formatEvidence(key, lines, rank, limit) {
   const groups = [{ title: '', details: [] }];
   for (const line of lines) {
     const project = key === 'projects' && line.match(/^([^:]{2,90}):\s+(.+)$/);
@@ -92,12 +93,13 @@ function formatEvidence(key, lines, rank, concise) {
   }
   return groups.flatMap(({ title, details }) => {
     const ordered = key === 'education' ? details : rank(details);
-    return [title, ...(concise ? ordered.slice(0, 4) : ordered).map(line => `• ${writeBullet(line.replace(/^\s+/, ''))}`)].filter(Boolean);
+    return [title, ...(limit ? ordered.slice(0, limit) : ordered).map(line => `• ${writeBullet(line.replace(/^\s+/, ''))}`)].filter(Boolean);
   }).join('\n');
 }
 
 export function buildResume(input, sections, relevance) {
   const { role, jd, layout, name, contact } = input;
+  const instructions = readInstructions(input.prompt);
   const requirements = detectedSkills(`${role}\n${jd}`);
   const confirmed = unique(detectedSkills(Object.values(sections).flat().join('\n')));
   const matched = requirements.filter(key => confirmed.includes(key));
@@ -108,7 +110,8 @@ export function buildResume(input, sections, relevance) {
     ...confirmed.filter(key => !matched.includes(key)).map(skillName),
     ...explicit.filter(value => !detectedSkills(value).some(key => skillAliases[key].some(alias => alias.toLowerCase() === value.toLowerCase()))),
   ]);
-  const rank = lines => [...lines].sort((a, b) => (relevance.get(b) ?? 0) - (relevance.get(a) ?? 0));
+  const score = line => (relevance.get(line) ?? 0) + 1.25 * instructionRelevance(line, instructions.focus);
+  const rank = lines => [...lines].sort((a, b) => score(b) - score(a));
   const relevantExperience = Math.max(...sections.experience.map(line => relevance.get(line) ?? 0), 0);
   const relevantProject = Math.max(...sections.projects.map(line => relevance.get(line) ?? 0), 0);
   const evidenceOrder = relevantProject > relevantExperience ? ['projects', 'experience'] : ['experience', 'projects'];
@@ -119,10 +122,11 @@ export function buildResume(input, sections, relevance) {
     evidence ? writeBullet(evidence.replace(/^[^:]{2,90}:\s+(?=I\s|we\s|built\b|used\b|developed\b|created\b)/i, '')) : '',
   ].filter(Boolean).join(' ');
   const header = [name, contact].filter(Boolean).join('\n');
-  const resume = [header, `${headings.profile}\n${summary}`].filter(Boolean);
+  const resume = [header, !instructions.noSummary && `${headings.profile}\n${summary}`].filter(Boolean);
   if (skills.length) resume.push(`${headings.skills}\n${skills.join(' • ')}`);
-  for (const key of [...evidenceOrder, 'education', 'additional']) {
-    const content = formatEvidence(key, sections[key], rank, layout === 'short');
+  const order = [...new Set([instructions.first, ...evidenceOrder, 'education', 'additional'].filter(Boolean))];
+  for (const key of order) {
+    const content = formatEvidence(key, sections[key], rank, instructions.limit ?? (layout === 'short' ? 4 : null));
     if (content) resume.push(`${headings[key]}\n${content}`);
   }
   return {
