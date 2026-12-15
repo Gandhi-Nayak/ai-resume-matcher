@@ -326,9 +326,60 @@ function tailorBullets(lines, required, section) {
   return result.join('\n').trim();
 }
 
+const summaryStop = new Set('and the for with from this that you will must our your into role looking seeking job title position experience years skills required preferred responsibilities work team using use build built used strong and or in to is of a an on are by as be'.split(' '));
+const summaryWords = text => new Set((text.toLowerCase().match(/[a-z][a-z0-9+#-]{2,}/g) ?? []).filter(word=>!summaryStop.has(word)));
+
+function summaryFromEvidence(sections, jd, originalSummary = []) {
+  const target = summaryWords(jd);
+  if (jd.trim().length < 20 || !target.size) return '';
+  const required = detectedSkills(jd);
+  const bullets = ['EXPERIENCE','PROJECTS','ADDITIONAL EXPERIENCE'].flatMap(key=>sections.get(key) ?? [])
+    .map(line=>line.replace(bulletPrefix,'').trim()).filter(line=>skillEvidenceAction.test(line));
+  const candidates = unique([...originalSummary, ...(sections.get('PROFESSIONAL SUMMARY') ?? []), ...bullets]
+    .flatMap(line=>line.trim().split(/(?<=[.!?])\s+(?=[A-Z])/))
+    .map(line=>line.replace(bulletPrefix,'').trim())
+    .filter(line=>line.length >= 24 && line.length <= 475 && !uncertainSkill.test(line)));
+  const ranked = candidates.map(line=>{
+    const keywords = [...summaryWords(line)].filter(word=>target.has(word)).length;
+    const skills = detectedSkills(line).filter(skill=>required.includes(skill)).length;
+    return {line, score: keywords + skills * 3};
+  }).filter(item=>item.score > 0).sort((a,b)=>b.score-a.score);
+  const selected = [];
+  for (const {line} of ranked) {
+    const rewritten = writeBullet(line);
+    if (!selected.some(other=>other.toLowerCase()===rewritten.toLowerCase())) selected.push(rewritten);
+    if (selected.length === 2) break;
+  }
+  return selected.join(' ');
+}
+
+export function tailorResumeIntroduction(draft, jd, title = inferTargetTitle(jd), originalResume = draft) {
+  const titled = retitleResume(draft, title);
+  if (!titled.trim() || !jd.trim()) return titled;
+  const originalSummary = readResume(originalResume).get('PROFESSIONAL SUMMARY') ?? [];
+  const summary = summaryFromEvidence(readResume(titled), jd, originalSummary);
+  if (!summary) return titled;
+  const lines = titled.split('\n');
+  const sectionKey = line => {
+    const label = line.trim().split(':',1)[0];
+    return Object.keys(resumeHeadings).find(key=>resumeHeadings[key].test(label));
+  };
+  const index = lines.findIndex(line=>sectionKey(line)==='PROFESSIONAL SUMMARY');
+  if (index >= 0) {
+    const next = lines.findIndex((line, offset)=>offset>index && sectionKey(line));
+    lines.splice(index, (next < 0 ? lines.length : next) - index, 'PROFESSIONAL SUMMARY', summary, ...(next < 0 ? [] : ['']));
+  } else {
+    const next = lines.findIndex(line=>sectionKey(line));
+    lines.splice(next < 0 ? lines.length : next, 0, ...(next < 0 ? [''] : []), 'PROFESSIONAL SUMMARY', summary, ...(next < 0 ? [] : ['']));
+  }
+  return lines.join('\n');
+}
+
 export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd)) {
   const groups = readResume(resume);
   applyTargetTitle(groups, targetTitle);
+  const summary = summaryFromEvidence(groups, jd);
+  if (summary) groups.set('PROFESSIONAL SUMMARY', [summary]);
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
@@ -370,7 +421,7 @@ export function resumeTemplateText(text, template = 'classic') {
 
 export function resumeTemplateRows(text) {
   const lines = text.trim().split(/\r?\n/);
-  let inHeader = lines.some(line => Object.hasOwn(resumeHeadings, line.trim()));
+  let inHeader = lines.some(line => Object.hasOwn(resumeHeadings, line.trim())) || lines.slice(0,4).some(line=>titleLine.test(line.trim()));
   return lines.map((raw, index) => {
     const line = raw.trim();
     if (Object.hasOwn(resumeHeadings, line)) {
@@ -379,6 +430,7 @@ export function resumeTemplateRows(text) {
     }
     if (!line) return { kind: 'space', line };
     if (line.startsWith('• ')) return { kind: 'bullet', line: line.slice(2) };
+    if (inHeader && titleLine.test(line)) return {kind:'headline', line:line.replace(titleLine,'')};
     return { kind: inHeader ? (index === 0 ? 'title' : 'contact') : 'body', line };
   });
 }

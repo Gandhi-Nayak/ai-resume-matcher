@@ -87,3 +87,5 @@
 }
 .password-input button:hover { background: #e7effa; }
 .password-input button:focus-visible { outline: 2px solid #286ed8; outline-offset: 1px; }
+
+.resume-paper .resume-paper-headline { text-align: center; font-weight: 700; }

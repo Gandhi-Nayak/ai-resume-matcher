@@ -93,3 +93,19 @@ def test_pdf_import_rejoins_an_indented_bullet_across_pages():
         '• Built a reporting dashboard using PostgreSQL, including automated data checks and monthly reports.',
         'EDUCATION', 'Example University',
     ]
+
+
+def test_export_uses_plain_job_headline():
+    from io import BytesIO
+
+    import pymupdf
+    from docx import Document
+
+    draft = 'Casey Example\nTarget role: Reporting Analyst\n\nPROFESSIONAL SUMMARY\nBuilt SQL reports.'
+    docx = Document(BytesIO(export_docx(draft)))
+    assert [item.text for item in docx.paragraphs[:2]] == ['Casey Example', 'Reporting Analyst']
+    assert docx.paragraphs[1].runs[0].bold
+    with pymupdf.open(stream=export_pdf(draft), filetype='pdf') as pdf:
+        text = pdf[0].get_text()
+        assert 'Reporting Analyst' in text
+        assert 'Target role:' not in text

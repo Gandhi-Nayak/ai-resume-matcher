@@ -198,8 +198,10 @@ def resume_evidence_lines(text: str) -> list[str]:
 
 def resume_rows(text: str):
     lines = text.strip().splitlines()
-    has_sections = any(line.strip() in RESUME_HEADINGS for line in lines)
-    in_header = has_sections
+    headline_pattern = re.compile(r"^(?:target (?:role|title|job title)|role|job title|position|resume headline|resume title|headline)\s*:\s*(.+)$", re.I)
+    in_header = any(line.strip() in RESUME_HEADINGS for line in lines) or any(
+        headline_pattern.match(line.strip()) for line in lines[:4]
+    )
     for index, raw_line in enumerate(lines):
         line = raw_line.strip()
         if line in RESUME_HEADINGS:
@@ -210,7 +212,11 @@ def resume_rows(text: str):
         elif line.startswith("• "):
             yield "bullet", line[2:]
         elif in_header:
-            yield ("title" if index == 0 else "contact"), line
+            headline = headline_pattern.match(line)
+            if headline:
+                yield "headline", headline.group(1)
+            else:
+                yield ("title" if index == 0 else "contact"), line
         else:
             yield "body", line
 
@@ -252,11 +258,12 @@ def export_docx(text: str, template: str = 'classic') -> bytes:
         else:
             paragraph = doc.add_paragraph()
             run = paragraph.add_run(line)
-            if kind in ("title", "contact"):
+            if kind in ("title", "headline", "contact"):
                 paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 paragraph.paragraph_format.keep_with_next = True
                 if kind == "title":
                     run.font.size = Pt(title_size)
+                if kind in ("title", "headline"):
                     run.bold = True
             elif kind == "space":
                 paragraph.paragraph_format.space_after = Pt(0)
@@ -279,9 +286,9 @@ def export_pdf(text: str, template: str = 'classic') -> bytes:
             continue
 
         heading = kind == "section"
-        centered = kind in ("title", "contact")
+        centered = kind in ("title", "headline", "contact")
         bullet = kind == "bullet"
-        font = bold_font if kind in ("section", "title") else regular_font
+        font = bold_font if kind in ("section", "title", "headline") else regular_font
         size = title_size if kind == "title" else body_size
         leading = size + (5 if kind == "title" else 3)
         indent = 14 if bullet else 0
