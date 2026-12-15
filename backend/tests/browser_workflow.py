@@ -61,6 +61,10 @@ def run(url):
         page.get_by_role('button', name='Review and export in optimizer').click()
         editor = page.get_by_label('Editable resume')
         expect(editor).to_have_value(re.compile(r'Target role: Financial Analyst[\s\S]+Data & analytics: SQL'))
+        page.get_by_label('Target job description (optional for editing)').fill(
+            'Job title: Reporting Analyst\nBuild reporting dashboards with SQL.'
+        )
+        expect(editor).to_have_value(re.compile(r'Target role: Reporting Analyst[\s\S]+financial dashboards'))
         expect(page.get_by_role('button', name='Put my skills first')).to_have_count(0)
         page.get_by_label('Your instruction').fill('Replace "financial dashboards" with "reporting dashboards"')
         page.get_by_role('button', name='Send instruction').click()

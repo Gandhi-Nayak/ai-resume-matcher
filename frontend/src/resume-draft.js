@@ -217,9 +217,19 @@ function applyTargetTitle(groups, title) {
 }
 
 export function retitleResume(draft, title) {
-  const groups = readResume(draft);
-  applyTargetTitle(groups, title);
-  return templateTextFromSections(groups);
+  if (!draft.trim() || !title?.trim()) return draft;
+  const lines = draft.split('\n');
+  const isSection = line => Object.values(resumeHeadings).some(pattern=>pattern.test(line.trim().split(':', 1)[0]));
+  const boundary = lines.findIndex(isSection);
+  const header = lines.slice(0, boundary < 0 ? lines.length : boundary);
+  const first = header.findIndex(line=>line.trim());
+  const marked = header.findIndex(line=>titleLine.test(line.trim()));
+  const oldTitle = first >= 0 && isJobTitle(header[first + 1]?.trim() ?? '') ? first + 1 : -1;
+  const index = marked >= 0 ? marked : oldTitle;
+  const headline = `Target role: ${title.trim().replace(/\s+/g, ' ').slice(0, 120)}`;
+  if (index >= 0) lines[index] = headline;
+  else lines.splice(first >= 0 ? first + 1 : 0, 0, headline);
+  return lines.join('\n');
 }
 
 const proposedProjectsHeading = 'PROPOSED PORTFOLIO PROJECTS';
