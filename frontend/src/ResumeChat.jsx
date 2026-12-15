@@ -3,8 +3,6 @@ import {MessageSquareText, Send, Sparkles} from 'lucide-react';
 import {readInstructions} from './resume-instructions.js';
 import {reviseResumeFromPrompt} from './resume-draft.js';
 
-const examples = ['Put my skills first', 'Use 2 bullets per entry', 'Tailor the draft to the job description'];
-
 export default function ResumeChat({draft, jd, onApply}) {
   const [prompt, setPrompt] = useState('');
   const [messages, setMessages] = useState([]);
@@ -92,7 +90,6 @@ export default function ResumeChat({draft, jd, onApply}) {
         <button type="button" className="secondary" onClick={()=>setProposal(null)}>Discard proposal</button>
       </div>
     </div>}
-    <div className="resume-chat-suggestions">{examples.map(example=><button key={example} type="button" className="secondary" disabled={Boolean(status)} onClick={()=>{setPrompt(example);field.current?.focus()}}>{example}</button>)}</div>
     <form className="resume-chat-form" onSubmit={send}>
       <label htmlFor="resume-chat-prompt">Your instruction</label>
       <textarea id="resume-chat-prompt" ref={field} rows={2} maxLength={1000} value={prompt} onChange={event=>setPrompt(event.target.value)}

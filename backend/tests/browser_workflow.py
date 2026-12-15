@@ -54,11 +54,14 @@ def run(url):
         page.get_by_label('Job description', exact=True).fill(
             'Seeking Tableau and SQL experience to build financial dashboards and support reporting.'
         )
+        page.get_by_label('Target job title', exact=True).fill('Financial Analyst')
         page.get_by_role('button', name='Analyze and tailor resume').click()
         expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
         expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)
         page.get_by_role('button', name='Review and export in optimizer').click()
         editor = page.get_by_label('Editable resume')
+        expect(editor).to_have_value(re.compile(r'Target role: Financial Analyst[\s\S]+Data & analytics: SQL'))
+        expect(page.get_by_role('button', name='Put my skills first')).to_have_count(0)
         page.get_by_label('Your instruction').fill('Replace "financial dashboards" with "reporting dashboards"')
         page.get_by_role('button', name='Send instruction').click()
         expect(page.get_by_role('textbox', name='Proposed version')).to_have_value(re.compile('reporting dashboards'))

@@ -121,9 +121,9 @@ export function buildResume(input, sections, relevance) {
     `Candidate for ${role} roles${summarySkills.length ? ` with skills in ${summarySkills.join(', ')}` : ''}.`,
     evidence ? writeBullet(evidence.replace(/^[^:]{2,90}:\s+(?=I\s|we\s|built\b|used\b|developed\b|created\b)/i, '')) : '',
   ].filter(Boolean).join(' ');
-  const header = [name, contact].filter(Boolean).join('\n');
+  const header = [name, `Target role: ${role}`, contact].filter(Boolean).join('\n');
   const resume = [header, !instructions.noSummary && `${headings.profile}\n${summary}`].filter(Boolean);
-  if (skills.length) resume.push(`${headings.skills}\n${skills.join(' • ')}`);
+  if (skills.length) resume.push(`${headings.skills}\n${categorizeSkills(skills).join('\n')}`);
   const order = [...new Set([instructions.first, ...evidenceOrder, 'education', 'additional'].filter(Boolean))];
   for (const key of order) {
     const content = formatEvidence(key, sections[key], rank, instructions.limit ?? (layout === 'short' ? 4 : null));
@@ -135,19 +135,91 @@ export function buildResume(input, sections, relevance) {
   };
 }
 
-export function addConfirmedSkill(draft, skill) {
-  const sections = draft.split(/\n\n+/);
-  const index = sections.findIndex(section => section.startsWith(`${headings.skills}\n`));
-  if (index < 0) {
-    const summary = sections.findIndex(section => section.startsWith(`${headings.profile}\n`));
-    sections.splice(summary + 1, 0, `${headings.skills}\n${skill}`);
-  } else {
-    const existing = sections[index].split('\n').slice(1).join('\n').split(/\s*[\n•,;|]\s*/);
-    if (!existing.some(item => item.trim().toLowerCase() === skill.toLowerCase())) {
-      sections[index] += ` • ${skill}`;
+const equivalentSkillLabels = {
+  'languages': 'programming', 'programming languages': 'programming',
+  'data': 'data & analytics', 'analytics': 'data & analytics', 'databases': 'data & analytics',
+  'cloud': 'cloud & devops', 'devops': 'cloud & devops',
+};
+const canonicalCategory = label => equivalentSkillLabels[label.toLowerCase()] ?? label.toLowerCase();
+const skillCategories = [
+  ['Programming', /^(?:python|java|javascript|typescript|c\+\+|c#|ruby|rust|go|kotlin|html|css)$/i],
+  ['Data & analytics', /sql|database|mongo|oracle|excel|tableau|power bi|pandas|numpy|analytics|data analysis/i],
+  ['Frameworks & testing', /react|angular|vue|fastapi|django|flask|spring|node\.js|\.net|api|testing|pytest/i],
+  ['Cloud & DevOps', /aws|azure|gcp|docker|kubernetes|terraform|ci\/cd|github|git|linux|devops/i],
+  ['AI & machine learning', /machine learning|nlp|pytorch|tensorflow|scikit-learn|llm|generative ai/i],
+];
+
+function categorizeSkills(lines, additions = []) {
+  const groups = new Map();
+  const seen = new Set();
+  for (const line of [...lines, ...additions]) {
+    const content = line.replace(bulletPrefix, '').trim();
+    const labeled = content.match(/^([^:]{1,50}):\s*(.+)$/);
+    for (const value of (labeled?.[2] ?? content).split(/\s*[,;•▪●◦‣|]\s*/)) {
+      const skill = value.replace(bulletPrefix, '').trim();
+      if (!skill) continue;
+      const key = Object.entries(skillAliases).find(([, aliases]) => aliases.some(alias => alias.toLowerCase() === skill.toLowerCase()))?.[0] ?? skill.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const category = labeled?.[1] ?? skillCategories.find(([, pattern]) => pattern.test(skill))?.[0] ?? 'Other skills';
+      const label = [...groups.keys()].find(item=>canonicalCategory(item)===canonicalCategory(category)) ?? category;
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(skill);
     }
   }
-  return sections.join('\n\n');
+  return [...groups].map(([category, skills]) => `${category}: ${skills.join(', ')}`);
+}
+
+export function addConfirmedSkill(draft, skill) {
+  const sections = readResume(draft);
+  const current = sections.get('SKILLS') ?? [];
+  const before = categorizeSkills(current);
+  const after = categorizeSkills(current, [skill]);
+  if (before.join('\n') === after.join('\n')) return draft;
+  if (sections.has('SKILLS')) {
+    sections.set('SKILLS', after);
+    return templateTextFromSections(sections);
+  }
+  const ordered = [...sections];
+  const summary = ordered.findIndex(([key])=>key==='PROFESSIONAL SUMMARY');
+  ordered.splice(summary >= 0 ? summary + 1 : 1, 0, ['SKILLS', after]);
+  return templateTextFromSections(ordered);
+}
+
+const jobWords = /\b(?:engineer|developer|designer|analyst|manager|specialist|intern|consultant|associate|architect|scientist|coordinator|lead|administrator|accountant|officer|recruiter|director|writer|researcher|nurse|teacher|representative|executive|assistant|tester|technician)\b/i;
+const titleLine = /^(?:target (?:role|title|job title)|role|job title|position|resume headline|resume title|headline)\s*:\s*/i;
+const isJobTitle = line => line.length <= 105 && line.split(/\s+/).length <= 12 &&
+  jobWords.test(line) && !/[.!?]$|@|https?:|\b(?:looking|seeking|responsibilities|required|experience with|we are|you will|must|should|about|hiring)\b/i.test(line);
+
+export function inferTargetTitle(jd) {
+  const lines = cleanLines(jd);
+  const tagged = lines.find(line=>titleLine.test(line));
+  if (tagged) return tagged.replace(titleLine, '').split(/\s+\|\s+/)[0].trim().slice(0, 120);
+  const first = lines[0]?.split(/\s+\|\s+/)[0] ?? '';
+  if (isJobTitle(first)) return first;
+  for (const line of lines.slice(0, 6)) {
+    const phrase = line.match(/\b(?:hiring|seeking|looking for)\s+(?:(?:a|an|our next)\s+)?(.+?)(?=\s+(?:who|with|to|for)\b|[.;,]|$)/i)?.[1]?.trim();
+    if (phrase && isJobTitle(phrase)) return phrase;
+  }
+  return '';
+}
+
+function applyTargetTitle(groups, title) {
+  if (!title?.trim()) return;
+  const header = [...(groups.get('header') ?? [])];
+  while (header.at(-1) === '') header.pop();
+  const marked = header.findIndex(line=>titleLine.test(line));
+  const old = marked >= 0 ? marked : header.findIndex((line,index)=>index===1 && isJobTitle(line));
+  const headline = `Target role: ${title.trim().replace(/\s+/g,' ').slice(0,120)}`;
+  if (old >= 0) header[old] = headline;
+  else header.splice(header.length ? 1 : 0, 0, headline);
+  groups.set('header', header);
+}
+
+export function retitleResume(draft, title) {
+  const groups = readResume(draft);
+  applyTargetTitle(groups, title);
+  return templateTextFromSections(groups);
 }
 
 const proposedProjectsHeading = 'PROPOSED PORTFOLIO PROJECTS';
@@ -199,7 +271,7 @@ function readResume(text) {
     const label = (colon < 0 ? line : line.slice(0, colon)).trim();
     let heading = Object.keys(resumeHeadings).find(key => resumeHeadings[key].test(label));
     if (heading === 'LANGUAGES' && programmingTools.test(colon >= 0 ? line.slice(colon + 1) : source.slice(index + 1).find(item => item.trim()) ?? '')) {
-      heading = 'SKILLS';
+      heading = current === 'SKILLS' && colon >= 0 ? undefined : 'SKILLS';
     }
     if (heading) {
       pendingBullet = false;
@@ -244,8 +316,9 @@ function tailorBullets(lines, required, section) {
   return result.join('\n').trim();
 }
 
-export function tailorExistingResume(resume, jd) {
+export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd)) {
   const groups = readResume(resume);
+  applyTargetTitle(groups, targetTitle);
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
@@ -258,7 +331,7 @@ export function tailorExistingResume(resume, jd) {
   });
   const addedSkills = additions.filter(entry => entry.evidence);
   const missingSkills = additions.filter(entry => !entry.evidence).map(entry => entry.skill);
-  if (addedSkills.length) groups.set('SKILLS', [...existing.join('\n').trim().split('\n').filter(Boolean), addedSkills.map(entry => entry.skill).join(' • ')]);
+  if (existing.length || addedSkills.length) groups.set('SKILLS', categorizeSkills(existing, addedSkills.map(entry => entry.skill)));
   const order = ['header', 'PROFESSIONAL SUMMARY', 'SKILLS', ...[...groups.keys()].filter(key => !['header', 'PROFESSIONAL SUMMARY', 'SKILLS'].includes(key))];
   const draft = order.flatMap(key => {
     const lines = groups.get(key) ?? [];
@@ -271,7 +344,7 @@ export function tailorExistingResume(resume, jd) {
 
 function templateTextFromSections(sections) {
   return [...sections].flatMap(([heading, lines]) => {
-    const content = lines.map(line => line.replace(bulletPrefix, '• ')).join('\n').trim();
+    const content = (heading === 'SKILLS' ? categorizeSkills(lines) : lines.map(line => line.replace(bulletPrefix, '• '))).join('\n').trim();
     if (!content) return [];
     return [heading === 'header' ? content : `${heading}\n${content}`];
   }).join('\n\n');
@@ -364,6 +437,22 @@ export function reviseResumeFromPrompt({draft, jd, prompt}, relevance = new Map(
   const source = draft.trim();
   if (!source) return {message: 'Load or create a draft in the optimizer first.'};
 
+  const titleRequest = prompt.match(/\b(?:change|update|set|make|rename)\s+(?:(?:my|the)\s+)?(?:resume\s+)?(?:title|headline|target role)\s+(?:to|as)\s+(.+)$/i);
+  if (titleRequest) {
+    const title = titleRequest[1].trim().replace(/^["“]|[.!?"”]+$/g, '');
+    if (!title) return {message:'Tell me the target job title you want to use.'};
+    return {draft:retitleResume(draft, title), message:'Updated the resume headline. Your previous job titles are unchanged.'};
+  }
+
+  const skillsRequest = prompt.match(/^\s*(?:please\s+)?(?:add|include)\s+(.+?)\s+(?:to|in)\s+(?:my|the)\s+(?:technical\s+)?skills(?:\s+section)?[.!]?\s*$/i);
+  if (skillsRequest) {
+    const skills = detectedSkills(skillsRequest[1]).map(skillName);
+    if (!skills.length) return {message:'I could not identify the skill names. You can type the exact names in the Skills section of the editor.'};
+    const updated = skills.reduce(addConfirmedSkill, draft);
+    if (updated === draft) return {message:'Those skills are already listed.'};
+    return {draft:updated, message:'Placed the requested skills in their categories. Apply this only if you can demonstrate them.'};
+  }
+
   const literal = prompt.match(/^\s*(?:replace|change)\s+["“]([^"”]+)["”]\s+(?:with|to)\s+["“]([^"”]+)["”]\s*[.!]?\s*$/i);
   if (literal) {
     const [, original, replacement] = literal;
@@ -381,7 +470,7 @@ export function reviseResumeFromPrompt({draft, jd, prompt}, relevance = new Map(
   const initial = tailor ? tailorExistingResume(draft, jd).draft : draft;
   if (tailor && initial !== draft) changes.push('Tailored headings and supported skills to the job description');
   let sections = readResume(initial);
-  const move = prompt.match(/\b(?:put|move|place)\s+(?:the\s+)?(skills|education|projects?|experience|summary|certifications)\s+(?:first|at the top|up)\b/i);
+  const move = prompt.match(/\b(?:put|move|place|bring)\s+(?:the\s+)?(skills|education|projects?|experience|summary|certifications)\s+(?:first|at the top|up)\b/i);
   const first = chatSections[move?.[1].toLowerCase()] || chatSections[instructions.first];
   const firstKey = first === 'EDUCATION' && !sections.has(first) && sections.has('EDUCATION & CERTIFICATIONS')
     ? 'EDUCATION & CERTIFICATIONS' : first;
@@ -434,6 +523,6 @@ export function reviseResumeFromPrompt({draft, jd, prompt}, relevance = new Map(
   }
 
   if (edited.size) changes.push(`Updated the bullets in ${[...edited].join(' and ')}`);
-  if (!changes.length) return {message: 'I did not find an applicable edit. Try “Put education first”, “Use 2 bullets per entry”, or “Emphasize SQL”. For an exact edit, ask me to replace one quoted phrase with another.'};
+  if (!changes.length) return {message: 'I did not find an applicable edit. Tell me what you want changed, such as your headline, bullet wording, or section order. For an exact edit, ask me to replace one quoted phrase with another.'};
   return {draft: templateTextFromSections(sections), message: changes.join('. ') + '.'};
 }
