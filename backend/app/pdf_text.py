@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pymupdf
 
 
-BULLET = re.compile(r"^[•▪●◦‣\uf0b7](?:\s*|$)")
+BULLET = re.compile(r"^(?:[•▪●◦‣\uf0b7]\s*|[■□](?:\s+|$))")
 SECTION = re.compile(
     r"^(?:professional summary|summary|profile|(?:work |professional )?experience|"
     r"(?:technical )?skills|(?:programming )?languages|(?:selected )?projects|education|"
@@ -27,7 +27,9 @@ class TextLine:
 
 def page_lines(page) -> list[TextLine]:
     fragments = []
-    flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    flags = pymupdf.TEXTFLAGS_DICT & ~(
+        pymupdf.TEXT_PRESERVE_IMAGES | pymupdf.TEXT_USE_CID_FOR_UNKNOWN_UNICODE
+    )
     for block_index, block in enumerate(page.get_text("dict", flags=flags)["blocks"]):
         for line in block.get("lines", []):
             spans = [span for span in line["spans"] if span["text"].strip()]

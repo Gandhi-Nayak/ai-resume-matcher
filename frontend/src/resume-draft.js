@@ -249,8 +249,9 @@ const resumeHeadings = {
   AWARDS: /^(?:honors|awards|achievements|honors and awards)$/i,
   PUBLICATIONS: /^publications$/i,
 };
-const bulletPrefix = /^\s*(?:[•▪●◦‣\uF0B7]\s*|(?:[-*–]|\d+[.)])\s+)/;
-const detachedBullet = /^[•▪●◦‣\uF0B7*-]$/;
+const glyphBulletPrefix = /^(?:[•▪●◦‣\uF0B7]\s*|[■□](?:\s+|$))/;
+const bulletPrefix = /^\s*(?:[•▪●◦‣\uF0B7]\s*|(?:[■□*-]|–|\d+[.)])\s+)/;
+const detachedBullet = /^[•▪●◦‣\uF0B7■□*-]$/;
 const programmingTools = /\b(?:python|javascript|typescript|java|kotlin|ruby|rust|sql)\b|c\+\+/i;
 const uncertainSkill = /\b(?:no|not|never|without|lack|learning|interested in|exposure to|beginner|familiar with|limited|aspiring|required|preferred|want to|plan to)\b/i;
 export function candidateSkills(text) {
@@ -459,9 +460,10 @@ export function resumeTemplateRows(text) {
       return { kind: 'section', line };
     }
     if (!line) return { kind: 'space', line };
-    if (line.startsWith('• ')) return { kind: 'bullet', line: line.slice(2) };
-    if (inHeader && titleLine.test(line)) return {kind:'headline', line:line.replace(titleLine,'')};
-    return { kind: inHeader ? (index === 0 ? 'title' : 'contact') : 'body', line };
+    const display = line.replace(glyphBulletPrefix, '').replace(/[■□\uFFFD]/g, '?');
+    if (glyphBulletPrefix.test(line)) return { kind: display ? 'bullet' : 'space', line: display };
+    if (inHeader && titleLine.test(display)) return {kind:'headline', line:display.replace(titleLine,'')};
+    return { kind: inHeader ? (index === 0 ? 'title' : 'contact') : 'body', line: display };
   });
 }
 

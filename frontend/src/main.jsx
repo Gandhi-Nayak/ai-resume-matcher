@@ -60,7 +60,12 @@ function FileField({label,value,onChange}) {
     setStatus('Reading file…');
     try {
       const text = await parseFile(file);
-      if (active.current) onChange(text);
+      if (!active.current) return;
+      onChange(text);
+      if (isPdf && /[■□\uFFFD]/.test(text)) {
+        setScan(file);
+        setError('Some PDF characters could not be read. Try text recognition on this device or correct the text below.');
+      }
     } catch (err) {
       if (!active.current) return;
       if (isPdf && (/no selectable text|hosted upload limit/i.test(err.message) || err instanceof TypeError)) {

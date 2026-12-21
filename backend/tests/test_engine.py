@@ -109,3 +109,21 @@ def test_export_uses_plain_job_headline():
         text = pdf[0].get_text()
         assert 'Reporting Analyst' in text
         assert 'Target role:' not in text
+
+
+def test_resume_exports_normalize_square_bullets_and_pdf_typography():
+    from io import BytesIO
+
+    import pymupdf
+    from docx import Document
+
+    draft = 'PROJECTS\nOMNICＸ AI\nOct 2024 − Nov 2024\n■ Built Cafe\u0301 reporting； tested APIs.\n□ Documented APIs.'
+    docx = Document(BytesIO(export_docx(draft)))
+    assert [item.style.name for item in docx.paragraphs[-2:]] == ['List Bullet', 'List Bullet']
+    with pymupdf.open(stream=export_pdf(draft), filetype='pdf') as pdf:
+        text = pdf[0].get_text()
+        assert 'OMNICX AI' in text
+        assert 'Oct 2024 – Nov 2024' in text
+        assert 'Built Café reporting; tested APIs.' in text
+        assert text.count('•') == 2
+        assert 'ZapfDingbats' not in {font[3] for font in pdf[0].get_fonts()}

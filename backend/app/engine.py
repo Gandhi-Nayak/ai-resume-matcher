@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import date
 from io import BytesIO
 from typing import Any
+from unicodedata import normalize
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -197,6 +198,8 @@ def resume_evidence_lines(text: str) -> list[str]:
 
 
 def resume_rows(text: str):
+    from .pdf_text import BULLET
+
     lines = text.strip().splitlines()
     headline_pattern = re.compile(r"^(?:target (?:role|title|job title)|role|job title|position|resume headline|resume title|headline)\s*:\s*(.+)$", re.I)
     in_header = any(line.strip() in RESUME_HEADINGS for line in lines) or any(
@@ -209,8 +212,10 @@ def resume_rows(text: str):
             yield "section", line
         elif not line:
             yield "space", ""
-        elif line.startswith("• "):
-            yield "bullet", line[2:]
+        elif BULLET.match(line):
+            content = BULLET.sub("", line, count=1)
+            if content:
+                yield "bullet", content
         elif in_header:
             headline = headline_pattern.match(line)
             if headline:
@@ -226,6 +231,8 @@ TEMPLATE_FORMATS = {
     'compact': ('Arial', 'Helvetica', 'Helvetica-Bold', '#17212d', 9.5, 18, 42),
     'early-career': ('Arial', 'Helvetica', 'Helvetica-Bold', '#214269', 11, 22, 50),
 }
+
+UNREADABLE_RESUME_GLYPHS = str.maketrans({"■": "?", "□": "?", "\ufffd": "?"})
 
 
 def export_docx(text: str, template: str = 'classic') -> bytes:
@@ -244,6 +251,7 @@ def export_docx(text: str, template: str = 'classic') -> bytes:
         style.paragraph_format.line_spacing = 1.05
 
     for kind, line in resume_rows(text):
+        line = line.translate(UNREADABLE_RESUME_GLYPHS)
         if kind == "section":
             paragraph = doc.add_heading(line, level=2)
             border = OxmlElement("w:pBdr")
@@ -292,6 +300,11 @@ def export_pdf(text: str, template: str = 'classic') -> bytes:
         size = title_size if kind == "title" else body_size
         leading = size + (5 if kind == "title" else 3)
         indent = 14 if bullet else 0
+        # The built-in PDF fonts use WinAnsi. Normalize common variants before
+        # measuring, and use a readable placeholder for any unmapped glyph.
+        line = normalize("NFKC", line).translate(UNREADABLE_RESUME_GLYPHS)
+        line = line.replace("−", "–").replace("‐", "-").replace("⁄", "/")
+        line = line.encode("cp1252", errors="replace").decode("cp1252")
         wrapped = simpleSplit(line, font, size, width - 2 * margin - indent)
         height_needed = len(wrapped) * leading + (21 if heading else 0)
         if (heading or bullet) and height_needed <= height - 107 and y - height_needed < 52:
