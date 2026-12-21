@@ -24,11 +24,12 @@ const headings = {
   profile: 'PROFESSIONAL SUMMARY', skills: 'SKILLS', experience: 'EXPERIENCE',
   projects: 'PROJECTS', education: 'EDUCATION & CERTIFICATIONS', additional: 'ADDITIONAL EXPERIENCE',
 };
+const skillsHeading = /^(?:(?:technical |core )?skills(?: summary)?|summary of (?:technical )?skills|tools|(?:core )?competencies)$/i;
 const sectionLabels = {
   experience: /^(?:work experience|experience|employment|work history)$/i,
   projects: /^(?:projects?|portfolio|academic projects?|personal projects?)$/i,
   education: /^(?:education|certifications?|training|qualifications)$/i,
-  skills: /^(?:technical skills|core skills|skills|tools)$/i,
+  skills: skillsHeading,
   additional: /^(?:additional details|additional experience|other experience)$/i,
 };
 
@@ -233,7 +234,7 @@ export function retitleResume(draft, title) {
 const proposedProjectsHeading = 'PROPOSED PORTFOLIO PROJECTS';
 const resumeHeadings = {
   'PROFESSIONAL SUMMARY': /^(?:professional summary|summary|profile|objective|career objective|about me)$/i,
-  SKILLS: /^(?:technical skills|core skills|skills|tools|competencies|core competencies)$/i,
+  SKILLS: skillsHeading,
   EXPERIENCE: /^(?:professional experience|work experience|experience|employment|work history|internships)$/i,
   PROJECTS: /^(?:selected projects|projects?|portfolio|academic projects?|personal projects?)$/i,
   [proposedProjectsHeading]: /^proposed portfolio projects$/i,
@@ -325,39 +326,32 @@ function tailorBullets(lines, required, section) {
   return result.join('\n').trim();
 }
 
-const summaryStop = new Set('and the for with from this that you will must our your into role looking seeking job title position experience years skills required preferred responsibilities work team using use build built used strong and or in to is of a an on are by as be'.split(' '));
-const summaryWords = text => new Set((text.toLowerCase().match(/[a-z][a-z0-9+#-]{2,}/g) ?? []).filter(word=>!summaryStop.has(word)));
-
 const unfinishedSummary = /(?:[,;:–—-]|\b(?:and|or|with|using|including|for|in|to|of|such as))\s*[.!?]*$/i;
 const summarySentences = text => text.split(/(?<=[.!?])\s+(?=[A-Z])/).map(line => line.trim());
 const summaryParagraph = lines => lines.map(line => line.replace(bulletPrefix, '').trim()).filter(Boolean).join(' ');
+const jobObjective = /(?:^|\s*[,;]?\s+)(?:seeking|looking for|interested in pursuing)\b.*$/i;
+const startsWithAction = new RegExp(`^(?:(?:I|we)\\s+)?(?!(?:certified|proficient)\\b)${skillEvidenceAction.source}`, 'i');
 
 function summaryFromEvidence(sections, jd, profile = sections.get('PROFESSIONAL SUMMARY') ?? []) {
-  const target = summaryWords(jd);
   const required = detectedSkills(jd);
-  const bullets = ['EXPERIENCE','PROJECTS','ADDITIONAL EXPERIENCE'].flatMap(key=>sections.get(key) ?? [])
-    .map(line=>line.replace(bulletPrefix,'').trim())
-    .map(line=>line.replace(/^[^:]{2,90}:\s+(?=(?:I |we )?(?:built|created|developed|designed|implemented|used|tested)\b)/i, ''))
-    .filter(line=>skillEvidenceAction.test(line) && !uncertainSkill.test(line));
-  const candidates = unique([summaryParagraph(profile), ...bullets]
-    .flatMap(summarySentences)
-    .filter(line=>line.length >= 24 && line.length <= 475 && !uncertainSkill.test(line) && !unfinishedSummary.test(line)));
-  const ranked = candidates.map(line=>{
-    const keywords = [...summaryWords(line)].filter(word=>target.has(word)).length;
-    const skills = detectedSkills(line).filter(skill=>required.includes(skill)).length;
-    return {line, score: keywords + skills * 3};
-  }).sort((a,b)=>b.score-a.score);
-  const selected = [];
-  for (const {line} of ranked) {
-    const rewritten = writeBullet(line);
-    if (!selected.some(other=>other.toLowerCase()===rewritten.toLowerCase())) selected.push(rewritten);
-    if (selected.length === 2) break;
-  }
-  if (selected.length) return selected.join(' ');
+  const summary = unique(summarySentences(summaryParagraph(profile))
+    .map(line => jd.trim() ? line.replace(jobObjective, '').trim() : line)
+    .filter(line => line.length >= 20 && line.length <= 240 && !startsWithAction.test(line)
+      && !uncertainSkill.test(line) && !unfinishedSummary.test(line)))
+    .slice(0, 2).map(writeBullet);
+  const covered = detectedSkills(summary.join(' '));
+  const demonstrated = detectedSkills(['EXPERIENCE', 'PROJECTS', 'ADDITIONAL EXPERIENCE']
+    .flatMap(key => sections.get(key) ?? [])
+    .filter(line => skillEvidenceAction.test(line) && !uncertainSkill.test(line)).join('\n'));
   const listed = detectedSkills((sections.get('SKILLS') ?? []).filter(line=>!uncertainSkill.test(line)).join('\n'));
-  const relevant = listed.filter(skill=>required.includes(skill));
-  const skills = (relevant.length ? relevant : listed).slice(0, 4).map(skillName);
-  return skills.length ? `Skills include ${new Intl.ListFormat('en').format(skills)}.` : '';
+  const available = unique([...demonstrated, ...listed]).filter(skill => !covered.includes(skill));
+  const relevant = available.filter(skill => required.includes(skill));
+  const skills = (relevant.length || (summary.length && required.length) ? relevant : available).slice(0, 4);
+  if (summary.length < 2 && skills.length) {
+    const prefix = skills.every(skill => demonstrated.includes(skill)) ? 'Hands-on experience with' : 'Skills include';
+    summary.push(`${prefix} ${new Intl.ListFormat('en').format(skills.map(skillName))}.`);
+  }
+  return summary.join(' ');
 }
 
 export function tailorResumeIntroduction(draft, jd, title = inferTargetTitle(jd), originalResume = draft) {
@@ -369,7 +363,7 @@ export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(
   applyTargetTitle(groups, targetTitle);
   const summary = summaryFromEvidence(groups, jd, readResume(originalResume).get('PROFESSIONAL SUMMARY') ?? []);
   if (summary) groups.set('PROFESSIONAL SUMMARY', [summary]);
-  else if (unfinishedSummary.test(summaryParagraph(groups.get('PROFESSIONAL SUMMARY') ?? []))) groups.delete('PROFESSIONAL SUMMARY');
+  else groups.delete('PROFESSIONAL SUMMARY');
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));

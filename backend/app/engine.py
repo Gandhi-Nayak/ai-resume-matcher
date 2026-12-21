@@ -198,9 +198,11 @@ def resume_evidence_lines(text: str) -> list[str]:
 
 
 def resume_rows(text: str):
-    from .pdf_text import BULLET
+    from .pdf_text import BULLET, SKILLS_HEADING
 
     lines = text.strip().splitlines()
+    skills_heading = re.compile(SKILLS_HEADING + r":?", re.I)
+    lines = ["SKILLS" if skills_heading.fullmatch(line.strip()) else line for line in lines]
     headline_pattern = re.compile(r"^(?:target (?:role|title|job title)|role|job title|position|resume headline|resume title|headline)\s*:\s*(.+)$", re.I)
     in_header = any(line.strip() in RESUME_HEADINGS for line in lines) or any(
         headline_pattern.match(line.strip()) for line in lines[:4]

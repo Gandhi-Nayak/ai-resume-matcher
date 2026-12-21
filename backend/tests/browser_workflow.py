@@ -19,6 +19,9 @@ def sample_resume():
         'Casey Example', 'PROFESSIONAL SUMMARY', 'Experienced with Python,', 'WORK EXPERIENCE',
         'Built financial dashboards with SQL for a customer support team.',
         'No experience with Tableau.', 'EDUCATION', 'Bachelor of Science',
+        'SKILLS SUMMARY', 'Python, Flask',
+        'PROJECTS', 'Auction platform',
+        'Implemented authentication with Flask-Login and built bid tracking.',
     ]):
         pdf.drawString(45, 760 - 19 * index, line)
     pdf.save()
@@ -75,9 +78,12 @@ def run(url):
         expect(preview.locator('.resume-paper-headline')).to_have_text('Reporting Analyst')
         expect(preview).not_to_contain_text('Target role:')
         expect(preview.get_by_text('PROFESSIONAL SUMMARY', exact=True).locator('xpath=following-sibling::*[1]')).to_have_text(
-            'Built financial dashboards with SQL for a customer support team.'
+            'Hands-on experience with SQL.'
         )
         expect(preview).not_to_contain_text('Experienced with Python,')
+        expect(preview.get_by_text('SKILLS', exact=True).locator('xpath=following-sibling::*[1]')).to_contain_text('Python')
+        expect(preview).not_to_contain_text('SKILLS SUMMARY')
+        expect(preview).to_contain_text('Implemented authentication with Flask-Login and built bid tracking.')
         page.get_by_label('Your instruction').fill('Replace "Casey Example" with "Casey Sample"')
         page.get_by_role('button', name='Send instruction').click()
         expect(page.get_by_role('textbox', name='Proposed version')).to_have_value(re.compile('Casey Sample'))
@@ -94,8 +100,9 @@ def run(url):
                     exported = '\n'.join(item.get_text() for item in pdf)
             else:
                 exported = '\n'.join(item.text for item in Document(download.value.path()).paragraphs)
-            assert 'PROFESSIONAL SUMMARY Built financial dashboards with SQL' in ' '.join(exported.split())
+            assert 'PROFESSIONAL SUMMARY Hands-on experience with SQL.' in ' '.join(exported.split())
             assert 'Experienced with Python,' not in exported
+            assert 'SKILLS SUMMARY' not in exported
         page.get_by_role('button', name='Preview PDF page breaks').click()
         expect(page.get_by_title('PDF page preview')).to_be_visible(timeout=30000)
         page.get_by_role('button', name='Close preview').click()

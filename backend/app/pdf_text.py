@@ -6,9 +6,10 @@ import pymupdf
 
 
 BULLET = re.compile(r"^(?:[•▪●◦‣\uf0b7]\s*|[■□](?:\s+|$))")
+SKILLS_HEADING = r"(?:(?:technical |core )?skills(?: summary)?|summary of (?:technical )?skills)"
 SECTION = re.compile(
     r"^(?:professional summary|summary|profile|(?:work |professional )?experience|"
-    r"(?:technical )?skills|(?:programming )?languages|(?:selected )?projects|education|"
+    rf"{SKILLS_HEADING}|(?:programming )?languages|(?:selected )?projects|education|"
     r"(?:achievements|education|awards)\s*(?:&|and)\s*certifications|certifications|"
     r"achievements|awards|publications|volunteering|proposed portfolio projects):?$", re.I
 )
