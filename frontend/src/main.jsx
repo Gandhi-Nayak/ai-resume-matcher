@@ -340,8 +340,7 @@ function changeTailoringJob(value) {
   setDraft(current=>{
     const source = current.trim() ? current : tab === 'optimize' ? resume : '';
     if (!source.trim()) return current;
-    const introduction = tailorResumeIntroduction(source,value,inferTargetTitle(value),resume||source);
-    return value.trim().length >= 20 ? tailorExistingResume(introduction,value,inferTargetTitle(value)).draft : introduction;
+    return tailorExistingResume(source,value,inferTargetTitle(value),resume||source).draft;
   });
   setRewrites([]);
 }
@@ -472,7 +471,7 @@ const subtitles = {
   portfolio:'Track project milestones and record your results.',
 };
 function navigate(key) {
-  if (key === 'optimize' && !draft.trim() && resume.trim() && jd.trim().length >= 20) {
+  if (key === 'optimize' && !draft.trim() && resume.trim()) {
     setDraft(tailorExistingResume(resume,jd,targetTitle).draft);
   }
   setTab(key);

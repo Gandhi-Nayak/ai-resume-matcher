@@ -75,6 +75,7 @@ function writeBullet(line) {
       break;
     }
   }
+  if (!text) return '';
   text = text[0].toUpperCase() + text.slice(1);
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
@@ -115,22 +116,19 @@ export function buildResume(input, sections, relevance) {
   const relevantExperience = Math.max(...sections.experience.map(line => relevance.get(line) ?? 0), 0);
   const relevantProject = Math.max(...sections.projects.map(line => relevance.get(line) ?? 0), 0);
   const evidenceOrder = relevantProject > relevantExperience ? ['projects', 'experience'] : ['experience', 'projects'];
-  const summarySkills = (matched.length ? matched : confirmed).slice(0, 4).map(skillName);
-  const evidence = rank([...sections.experience.filter(line => !/\s\|\s/.test(line)), ...sections.projects])[0];
-  const summary = [
-    `Candidate for ${role} roles${summarySkills.length ? ` with skills in ${summarySkills.join(', ')}` : ''}.`,
-    evidence ? writeBullet(evidence.replace(/^[^:]{2,90}:\s+(?=I\s|we\s|built\b|used\b|developed\b|created\b)/i, '')) : '',
-  ].filter(Boolean).join(' ');
   const header = [name, `Target role: ${role}`, contact].filter(Boolean).join('\n');
-  const resume = [header, !instructions.noSummary && `${headings.profile}\n${summary}`].filter(Boolean);
-  if (skills.length) resume.push(`${headings.skills}\n${categorizeSkills(skills).join('\n')}`);
+  const groups = new Map([['header', header.split('\n')]]);
+  if (skills.length) groups.set(headings.skills, categorizeSkills(skills));
   const order = [...new Set([instructions.first, ...evidenceOrder, 'education', 'additional'].filter(Boolean))];
   for (const key of order) {
     const content = formatEvidence(key, sections[key], rank, instructions.limit ?? (layout === 'short' ? 4 : null));
-    if (content) resume.push(`${headings[key]}\n${content}`);
+    if (content) groups.set(headings[key], content.split('\n'));
   }
+  const summary = instructions.noSummary ? '' : summaryFromEvidence(groups, `${role}\n${jd}\n${instructions.focus}`);
+  const entries = [...groups];
+  if (summary) entries.splice(1, 0, [headings.profile, [summary]]);
   return {
-    draft: resume.join('\n\n'),
+    draft: templateTextFromSections(entries),
     missingSkills: missing.map(skillName),
   };
 }
@@ -330,57 +328,48 @@ function tailorBullets(lines, required, section) {
 const summaryStop = new Set('and the for with from this that you will must our your into role looking seeking job title position experience years skills required preferred responsibilities work team using use build built used strong and or in to is of a an on are by as be'.split(' '));
 const summaryWords = text => new Set((text.toLowerCase().match(/[a-z][a-z0-9+#-]{2,}/g) ?? []).filter(word=>!summaryStop.has(word)));
 
-function summaryFromEvidence(sections, jd, originalSummary = []) {
+const unfinishedSummary = /(?:[,;:–—-]|\b(?:and|or|with|using|including|for|in|to|of|such as))\s*[.!?]*$/i;
+const summarySentences = text => text.split(/(?<=[.!?])\s+(?=[A-Z])/).map(line => line.trim());
+const summaryParagraph = lines => lines.map(line => line.replace(bulletPrefix, '').trim()).filter(Boolean).join(' ');
+
+function summaryFromEvidence(sections, jd, profile = sections.get('PROFESSIONAL SUMMARY') ?? []) {
   const target = summaryWords(jd);
-  if (jd.trim().length < 20 || !target.size) return '';
   const required = detectedSkills(jd);
   const bullets = ['EXPERIENCE','PROJECTS','ADDITIONAL EXPERIENCE'].flatMap(key=>sections.get(key) ?? [])
-    .map(line=>line.replace(bulletPrefix,'').trim()).filter(line=>skillEvidenceAction.test(line));
-  const candidates = unique([...originalSummary, ...(sections.get('PROFESSIONAL SUMMARY') ?? []), ...bullets]
-    .flatMap(line=>line.trim().split(/(?<=[.!?])\s+(?=[A-Z])/))
     .map(line=>line.replace(bulletPrefix,'').trim())
-    .filter(line=>line.length >= 24 && line.length <= 475 && !uncertainSkill.test(line)));
+    .map(line=>line.replace(/^[^:]{2,90}:\s+(?=(?:I |we )?(?:built|created|developed|designed|implemented|used|tested)\b)/i, ''))
+    .filter(line=>skillEvidenceAction.test(line) && !uncertainSkill.test(line));
+  const candidates = unique([summaryParagraph(profile), ...bullets]
+    .flatMap(summarySentences)
+    .filter(line=>line.length >= 24 && line.length <= 475 && !uncertainSkill.test(line) && !unfinishedSummary.test(line)));
   const ranked = candidates.map(line=>{
     const keywords = [...summaryWords(line)].filter(word=>target.has(word)).length;
     const skills = detectedSkills(line).filter(skill=>required.includes(skill)).length;
     return {line, score: keywords + skills * 3};
-  }).filter(item=>item.score > 0).sort((a,b)=>b.score-a.score);
+  }).sort((a,b)=>b.score-a.score);
   const selected = [];
   for (const {line} of ranked) {
     const rewritten = writeBullet(line);
     if (!selected.some(other=>other.toLowerCase()===rewritten.toLowerCase())) selected.push(rewritten);
     if (selected.length === 2) break;
   }
-  return selected.join(' ');
+  if (selected.length) return selected.join(' ');
+  const listed = detectedSkills((sections.get('SKILLS') ?? []).filter(line=>!uncertainSkill.test(line)).join('\n'));
+  const relevant = listed.filter(skill=>required.includes(skill));
+  const skills = (relevant.length ? relevant : listed).slice(0, 4).map(skillName);
+  return skills.length ? `Skills include ${new Intl.ListFormat('en').format(skills)}.` : '';
 }
 
 export function tailorResumeIntroduction(draft, jd, title = inferTargetTitle(jd), originalResume = draft) {
-  const titled = retitleResume(draft, title);
-  if (!titled.trim() || !jd.trim()) return titled;
-  const originalSummary = readResume(originalResume).get('PROFESSIONAL SUMMARY') ?? [];
-  const summary = summaryFromEvidence(readResume(titled), jd, originalSummary);
-  if (!summary) return titled;
-  const lines = titled.split('\n');
-  const sectionKey = line => {
-    const label = line.trim().split(':',1)[0];
-    return Object.keys(resumeHeadings).find(key=>resumeHeadings[key].test(label));
-  };
-  const index = lines.findIndex(line=>sectionKey(line)==='PROFESSIONAL SUMMARY');
-  if (index >= 0) {
-    const next = lines.findIndex((line, offset)=>offset>index && sectionKey(line));
-    lines.splice(index, (next < 0 ? lines.length : next) - index, 'PROFESSIONAL SUMMARY', summary, ...(next < 0 ? [] : ['']));
-  } else {
-    const next = lines.findIndex(line=>sectionKey(line));
-    lines.splice(next < 0 ? lines.length : next, 0, ...(next < 0 ? [''] : []), 'PROFESSIONAL SUMMARY', summary, ...(next < 0 ? [] : ['']));
-  }
-  return lines.join('\n');
+  return tailorExistingResume(draft, jd, title, originalResume).draft;
 }
 
-export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd)) {
+export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd), originalResume = resume) {
   const groups = readResume(resume);
   applyTargetTitle(groups, targetTitle);
-  const summary = summaryFromEvidence(groups, jd);
+  const summary = summaryFromEvidence(groups, jd, readResume(originalResume).get('PROFESSIONAL SUMMARY') ?? []);
   if (summary) groups.set('PROFESSIONAL SUMMARY', [summary]);
+  else if (unfinishedSummary.test(summaryParagraph(groups.get('PROFESSIONAL SUMMARY') ?? []))) groups.delete('PROFESSIONAL SUMMARY');
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
@@ -436,7 +425,8 @@ export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(
 
 function templateTextFromSections(sections) {
   return [...sections].flatMap(([heading, lines]) => {
-    const content = (heading === 'SKILLS' ? categorizeSkills(lines) : lines.map(line => line.replace(bulletPrefix, '• '))).join('\n').trim();
+    const content = heading === 'PROFESSIONAL SUMMARY' ? summaryParagraph(lines)
+      : (heading === 'SKILLS' ? categorizeSkills(lines) : lines.map(line => line.replace(bulletPrefix, '• '))).join('\n').trim();
     if (!content) return [];
     return [heading === 'header' ? content : `${heading}\n${content}`];
   }).join('\n\n');

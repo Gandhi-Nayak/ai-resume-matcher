@@ -6,7 +6,9 @@ from secrets import token_urlsafe
 import sys
 from uuid import uuid4
 
+from docx import Document
 from playwright.sync_api import expect, sync_playwright
+import pymupdf
 from reportlab.pdfgen.canvas import Canvas
 
 
@@ -14,7 +16,7 @@ def sample_resume():
     buffer = BytesIO()
     pdf = Canvas(buffer)
     for index, line in enumerate([
-        'Casey Example', 'WORK EXPERIENCE',
+        'Casey Example', 'PROFESSIONAL SUMMARY', 'Experienced with Python,', 'WORK EXPERIENCE',
         'Built financial dashboards with SQL for a customer support team.',
         'No experience with Tableau.', 'EDUCATION', 'Bachelor of Science',
     ]):
@@ -56,7 +58,8 @@ def run(url):
         )
         page.get_by_label('Target job title', exact=True).fill('Financial Analyst')
         expect(page.get_by_role('heading', name='Automatically tailored resume')).to_be_visible()
-        expect(page.get_by_label('Formatted resume preview')).to_contain_text('Data & analytics: SQL')
+        tailored = page.locator('section').filter(has=page.get_by_role('heading', name='Automatically tailored resume'))
+        expect(tailored.get_by_label('Formatted resume preview')).to_contain_text('Data & analytics: SQL')
         page.get_by_role('button', name='Analyze and tailor resume').click()
         expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
         expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)
@@ -71,6 +74,10 @@ def run(url):
         preview = page.get_by_label('Formatted resume preview')
         expect(preview.locator('.resume-paper-headline')).to_have_text('Reporting Analyst')
         expect(preview).not_to_contain_text('Target role:')
+        expect(preview.get_by_text('PROFESSIONAL SUMMARY', exact=True).locator('xpath=following-sibling::*[1]')).to_have_text(
+            'Built financial dashboards with SQL for a customer support team.'
+        )
+        expect(preview).not_to_contain_text('Experienced with Python,')
         page.get_by_label('Your instruction').fill('Replace "Casey Example" with "Casey Sample"')
         page.get_by_role('button', name='Send instruction').click()
         expect(page.get_by_role('textbox', name='Proposed version')).to_have_value(re.compile('Casey Sample'))
@@ -82,6 +89,13 @@ def run(url):
             with page.expect_download() as download:
                 page.get_by_role('button', name=f'Export {fmt}').click()
             assert download.value.suggested_filename.endswith(f'.{fmt.lower()}')
+            if fmt == 'PDF':
+                with pymupdf.open(download.value.path()) as pdf:
+                    exported = '\n'.join(item.get_text() for item in pdf)
+            else:
+                exported = '\n'.join(item.text for item in Document(download.value.path()).paragraphs)
+            assert 'PROFESSIONAL SUMMARY Built financial dashboards with SQL' in ' '.join(exported.split())
+            assert 'Experienced with Python,' not in exported
         page.get_by_role('button', name='Preview PDF page breaks').click()
         expect(page.get_by_title('PDF page preview')).to_be_visible(timeout=30000)
         page.get_by_role('button', name='Close preview').click()
