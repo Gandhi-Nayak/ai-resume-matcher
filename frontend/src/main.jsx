@@ -340,7 +340,7 @@ function changeTailoringJob(value) {
   setDraft(current=>{
     const source = current.trim() ? current : tab === 'optimize' ? resume : '';
     if (!source.trim()) return current;
-    return tailorExistingResume(source,value,inferTargetTitle(value),resume||source).draft;
+    return tailorExistingResume(source,value,inferTargetTitle(value)).draft;
   });
   setRewrites([]);
 }

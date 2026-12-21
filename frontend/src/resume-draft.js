@@ -326,44 +326,29 @@ function tailorBullets(lines, required, section) {
   return result.join('\n').trim();
 }
 
-const unfinishedSummary = /(?:[,;:–—-]|\b(?:and|or|with|using|including|for|in|to|of|such as))\s*[.!?]*$/i;
-const summarySentences = text => text.split(/(?<=[.!?])\s+(?=[A-Z])/).map(line => line.trim());
 const summaryParagraph = lines => lines.map(line => line.replace(bulletPrefix, '').trim()).filter(Boolean).join(' ');
-const jobObjective = /(?:^|\s*[,;]?\s+)(?:seeking|looking for|interested in pursuing)\b.*$/i;
-const startsWithAction = new RegExp(`^(?:(?:I|we)\\s+)?(?!(?:certified|proficient)\\b)${skillEvidenceAction.source}`, 'i');
 
-function summaryFromEvidence(sections, jd, profile = sections.get('PROFESSIONAL SUMMARY') ?? []) {
+function summaryFromEvidence(sections, jd) {
   const required = detectedSkills(jd);
-  const summary = unique(summarySentences(summaryParagraph(profile))
-    .map(line => jd.trim() ? line.replace(jobObjective, '').trim() : line)
-    .filter(line => line.length >= 20 && line.length <= 240 && !startsWithAction.test(line)
-      && !uncertainSkill.test(line) && !unfinishedSummary.test(line)))
-    .slice(0, 2).map(writeBullet);
-  const covered = detectedSkills(summary.join(' '));
   const demonstrated = detectedSkills(['EXPERIENCE', 'PROJECTS', 'ADDITIONAL EXPERIENCE']
     .flatMap(key => sections.get(key) ?? [])
     .filter(line => skillEvidenceAction.test(line) && !uncertainSkill.test(line)).join('\n'));
   const listed = detectedSkills((sections.get('SKILLS') ?? []).filter(line=>!uncertainSkill.test(line)).join('\n'));
-  const available = unique([...demonstrated, ...listed]).filter(skill => !covered.includes(skill));
+  const available = unique([...demonstrated, ...listed]);
   const relevant = available.filter(skill => required.includes(skill));
-  const skills = (relevant.length || (summary.length && required.length) ? relevant : available).slice(0, 4);
-  if (summary.length < 2 && skills.length) {
-    const prefix = skills.every(skill => demonstrated.includes(skill)) ? 'Hands-on experience with' : 'Skills include';
-    summary.push(`${prefix} ${new Intl.ListFormat('en').format(skills.map(skillName))}.`);
-  }
-  return summary.join(' ');
+  const skills = (relevant.length ? relevant : available).slice(0, 4);
+  if (!skills.length) return '';
+  const prefix = skills.every(skill => demonstrated.includes(skill)) ? 'Hands-on experience with' : 'Skills include';
+  return `${prefix} ${new Intl.ListFormat('en').format(skills.map(skillName))}.`;
 }
 
-export function tailorResumeIntroduction(draft, jd, title = inferTargetTitle(jd), originalResume = draft) {
-  return tailorExistingResume(draft, jd, title, originalResume).draft;
+export function tailorResumeIntroduction(draft, jd, title = inferTargetTitle(jd)) {
+  return tailorExistingResume(draft, jd, title).draft;
 }
 
-export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd), originalResume = resume) {
+export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd)) {
   const groups = readResume(resume);
   applyTargetTitle(groups, targetTitle);
-  const summary = summaryFromEvidence(groups, jd, readResume(originalResume).get('PROFESSIONAL SUMMARY') ?? []);
-  if (summary) groups.set('PROFESSIONAL SUMMARY', [summary]);
-  else groups.delete('PROFESSIONAL SUMMARY');
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
@@ -410,7 +395,8 @@ export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(
   const order = ['header', 'PROFESSIONAL SUMMARY', 'SKILLS', ...[...groups.keys()].filter(key => !['header', 'PROFESSIONAL SUMMARY', 'SKILLS'].includes(key))];
   const draft = order.flatMap(key => {
     const lines = groups.get(key) ?? [];
-    const content = key === proposedProjectsHeading ? lines.join('\n').trim() : tailorBullets(lines, required, key);
+    const content = key === 'PROFESSIONAL SUMMARY' ? summaryParagraph(lines)
+      : key === proposedProjectsHeading ? lines.join('\n').trim() : tailorBullets(lines, required, key);
     if (!content) return [];
     return [key === 'header' ? content : `${key}\n${content}`];
   }).join('\n\n');

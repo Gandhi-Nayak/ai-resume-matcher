@@ -12,11 +12,15 @@ import pymupdf
 from reportlab.pdfgen.canvas import Canvas
 
 
+ORIGINAL_SUMMARY = 'Computer Science student seeking a backend developer role. I enjoy building reliable services.'
+
+
 def sample_resume():
     buffer = BytesIO()
     pdf = Canvas(buffer)
     for index, line in enumerate([
-        'Casey Example', 'PROFESSIONAL SUMMARY', 'Experienced with Python,', 'WORK EXPERIENCE',
+        'Casey Example', 'PROFESSIONAL SUMMARY', 'Computer Science student seeking a backend developer role.',
+        'I enjoy building reliable services.', 'WORK EXPERIENCE',
         'Built financial dashboards with SQL for a customer support team.',
         'No experience with Tableau.', 'EDUCATION', 'Bachelor of Science',
         'SKILLS SUMMARY', 'Python, Flask',
@@ -63,6 +67,7 @@ def run(url):
         expect(page.get_by_role('heading', name='Automatically tailored resume')).to_be_visible()
         tailored = page.locator('section').filter(has=page.get_by_role('heading', name='Automatically tailored resume'))
         expect(tailored.get_by_label('Formatted resume preview')).to_contain_text('Data & analytics: SQL')
+        expect(tailored.get_by_label('Formatted resume preview')).to_contain_text(ORIGINAL_SUMMARY)
         page.get_by_role('button', name='Analyze and tailor resume').click()
         expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
         expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)
@@ -78,9 +83,8 @@ def run(url):
         expect(preview.locator('.resume-paper-headline')).to_have_text('Reporting Analyst')
         expect(preview).not_to_contain_text('Target role:')
         expect(preview.get_by_text('PROFESSIONAL SUMMARY', exact=True).locator('xpath=following-sibling::*[1]')).to_have_text(
-            'Hands-on experience with SQL.'
+            ORIGINAL_SUMMARY
         )
-        expect(preview).not_to_contain_text('Experienced with Python,')
         expect(preview.get_by_text('SKILLS', exact=True).locator('xpath=following-sibling::*[1]')).to_contain_text('Python')
         expect(preview).not_to_contain_text('SKILLS SUMMARY')
         expect(preview).to_contain_text('Implemented authentication with Flask-Login and built bid tracking.')
@@ -100,8 +104,9 @@ def run(url):
                     exported = '\n'.join(item.get_text() for item in pdf)
             else:
                 exported = '\n'.join(item.text for item in Document(download.value.path()).paragraphs)
-            assert 'PROFESSIONAL SUMMARY Hands-on experience with SQL.' in ' '.join(exported.split())
-            assert 'Experienced with Python,' not in exported
+            normalized = ' '.join(exported.split())
+            assert f'PROFESSIONAL SUMMARY {ORIGINAL_SUMMARY}' in normalized
+            assert f'{ORIGINAL_SUMMARY} SKILLS' in normalized or f'{ORIGINAL_SUMMARY} EDUCATION' in normalized
             assert 'SKILLS SUMMARY' not in exported
         page.get_by_role('button', name='Preview PDF page breaks').click()
         expect(page.get_by_title('PDF page preview')).to_be_visible(timeout=30000)
