@@ -6,6 +6,7 @@ import './style.css';
 import './workspace-theme.css';
 import Dashboard from './Dashboard.jsx';
 import ResumeChat from './ResumeChat.jsx';
+import ProjectSkillForm from './ProjectSkillForm.jsx';
 import PortfolioProjects from './PortfolioProjects.jsx';
 import PortfolioWorkspace from './PortfolioWorkspace.jsx';
 import ProfileMenu from './ProfileMenu.jsx';
@@ -482,6 +483,10 @@ return <div className="app workspace-shell"><aside className="sidebar">
   setResume(sampleResume);
   changeJobDescription(sampleJob);
 }}>Try sample resume and job</button></div>}<div className="two-col"><FileField label="Candidate resume" value={resume} onChange={setResume}/><FileField label="Job description" value={jd} onChange={changeTailoringJob}/></div><div className="field"><label htmlFor="tailoring-target-title">Target job title</label><input id="tailoring-target-title" maxLength={120} placeholder="Example: Data Analyst" value={targetTitle} onChange={event=>changeTargetTitle(event.target.value)}/></div>{resume.trim()&&<details className="panel workspace-panel" open={importReview} onToggle={event=>setImportReview(event.currentTarget.open)}><summary>Review detected resume sections</summary><p>Edit the candidate resume above to correct headings or misplaced text before matching. The preview uses the detected job title.</p><ResumePreview text={tailorResumeIntroduction(resume,jd,targetTitle)}/></details>}<button className="primary" disabled={busy||!resume.trim()||!jd.trim()} onClick={analyzeAndTailor}>{busy?'Analyzing...':'Analyze and tailor resume'} <ScanSearch size={17}/></button><Score data={result?.inputResume === resume && result?.inputJd === jd ? result : null}/><TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill} onOpen={()=>{setSavedResumeId(null);setDraft(matchTailoring.draft);setRewrites([]);setTab('optimize')}}/>{matchTailoring&&<PortfolioProjects onTrack={trackPortfolio} key={jd} jd={jd} facts={matchTailoring.draft} onAddPlan={idea=>setTailoring(current=>({...current,draft:appendPlannedProject(current.draft,idea)}))} onAdd={(title, details, month)=>setTailoring(current=>({...current,draft:appendCompletedProject(current.draft,title,details,month)}))}/>}</>}
+{tab==='match'&&matchTailoring&&<ProjectSkillForm draft={matchTailoring.draft} suggestedSkills={matchTailoring.missingSkills} onApply={(text,skill)=>setTailoring(current=>({
+  ...current,draft:text,missingSkills:current.missingSkills.filter(item=>item.toLowerCase()!==skill.toLowerCase()),
+  addedSkills:current.addedSkills.some(item=>item.skill.toLowerCase()===skill.toLowerCase())?current.addedSkills:[...current.addedSkills,{skill,evidence:'Project contribution supplied by you'}],
+}))}/>}
 {tab==='match'&&matchTailoring&&<MatchComparison before={currentBaseline} comparison={draftMatch?.text===matchTailoring.draft&&draftMatch.jd===jd?draftMatch.comparison:null} busy={busy} onCompare={()=>run(()=>compareDraft(matchTailoring.draft))}/>}
 {(tab==='library'||tab==='applications')&&<ResumeWorkspace key={tab} mode={tab} request={request} onRestore={restoreResume}/>}
 {tab==='portfolio'&&<PortfolioWorkspace request={request} onComplete={project=>{
@@ -500,6 +505,11 @@ return <div className="app workspace-shell"><aside className="sidebar">
   <div className="actions"><a href={printPreview} target="_blank" rel="noreferrer">Open PDF preview</a><button className="secondary" onClick={()=>{previewRequest.current=null;setPrintPreview('')}}>Close preview</button></div>
   <iframe title="PDF page preview" src={printPreview} className="print-preview"/>
 </section>}
+{tab==='optimize'&&draft.trim()&&<ProjectSkillForm draft={draft} suggestedSkills={matchTailoring?.missingSkills} onApply={(text,skill)=>{
+  setDraft(text);
+  setRewrites([]);
+  if (matchTailoring) setTailoring(current=>({...current,draft:text,missingSkills:current.missingSkills.filter(item=>item.toLowerCase()!==skill.toLowerCase())}));
+}}/>}
 {tab==='optimize'&&draft.trim()&&<SaveResume text={draft} jd={jd} request={request} activeId={savedResumeId} onSaved={setSavedResumeId}/>}
 {tab==='optimize'&&draft.trim()&&jd.trim()&&result&&<MatchComparison before={currentBaseline} comparison={draftMatch?.text===draft&&draftMatch.jd===jd?draftMatch.comparison:null} busy={busy} onCompare={()=>run(()=>compareDraft(draft))}/>}
 {tab==='gaps'&&<><div className="panel"><h3>Employment timeline</h3><p className="muted">Enter genuine employment dates (YYYY-MM). Blank end date means currently employed.</p>{roles.map((r,i)=><div className="role" key={i}><input aria-label={'Role '+(i+1)} placeholder="Role title" value={r.title} onChange={e=>setRoles(roles.map((x,j)=>i===j?{...x,title:e.target.value}:x))}/><input aria-label="Start month" type="month" value={r.start} onChange={e=>setRoles(roles.map((x,j)=>i===j?{...x,start:e.target.value}:x))}/><input aria-label="End month" type="month" value={r.end} onChange={e=>setRoles(roles.map((x,j)=>i===j?{...x,end:e.target.value}:x))}/><button className="remove" aria-label="Remove role" onClick={()=>setRoles(roles.filter((_,j)=>i!==j))}>×</button></div>)}<button className="secondary" onClick={()=>setRoles([...roles,{title:'',start:'',end:''}])}>+ Add role</button> <button className="primary" disabled={busy} onClick={()=>run(async()=>setGaps((await post('/gaps',{roles})).gaps))}>Check timeline</button></div>{gaps&&<div className="panel"><h3>{gaps.length?'Periods to clarify':'No gaps found between these roles'}</h3>{gaps.map((g,i)=><div className="gap" key={i}><b>{g.start} to {g.end} · {g.months} month(s)</b><p>{g.prompt}</p><textarea rows={3} placeholder="Enter your truthful explanation for your own records..."/></div>)}</div>}</>}

@@ -588,3 +588,36 @@ export function reviseResumeFromPrompt({draft, jd, prompt}, relevance = new Map(
   if (!changes.length) return {message: 'I did not find an applicable edit. Tell me what you want changed, such as your headline, bullet wording, or section order. For an exact edit, ask me to replace one quoted phrase with another.'};
   return {draft: templateTextFromSections(sections), message: changes.join('. ') + '.'};
 }
+
+export function completedProjectHeadings(draft) {
+  return (readResume(draft).get('PROJECTS') ?? []).flatMap((line,index)=>
+    line.trim() && !bulletPrefix.test(line) && !skillEvidenceAction.test(line.split(':',1)[0])
+      ? [{index,title:line}] : []);
+}
+
+export function addProjectSkill(draft, {skill, project, newTitle, contribution}) {
+  const cleaned = contribution.trim().replace(bulletPrefix,'').trim();
+  const name = skill.trim();
+  if (!cleaned || !name) return draft;
+
+  const aliases = detectedSkills(name);
+  const mentionsSkill = aliases.length
+    ? detectedSkills(cleaned).some(key=>aliases.includes(key))
+    : cleaned.toLowerCase().includes(name.toLowerCase());
+  const detail = mentionsSkill ? cleaned : `${cleaned.replace(/[.!?]+$/,'')} using ${name}`;
+  const updated = addConfirmedSkill(draft,name);
+  if (project === 'new') {
+    return newTitle.trim() ? appendCompletedProject(updated,newTitle.trim(),detail,'') : draft;
+  }
+
+  const sections = readResume(updated);
+  const lines = sections.get('PROJECTS');
+  const headings = completedProjectHeadings(updated);
+  const index = headings.findIndex(heading=>String(heading.index)===project);
+  if (!lines || index < 0) return draft;
+  let end = headings[index+1]?.index ?? lines.length;
+  while (end > headings[index].index + 1 && !lines[end-1].trim()) end--;
+  const bullet = `• ${writeBullet(detail)}`;
+  if (!lines.slice(headings[index].index + 1,end).includes(bullet)) lines.splice(end,0,bullet);
+  return templateTextFromSections(sections);
+}
