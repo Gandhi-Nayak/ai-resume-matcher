@@ -55,6 +55,8 @@ def run(url):
             'Seeking Tableau and SQL experience to build financial dashboards and support reporting.'
         )
         page.get_by_label('Target job title', exact=True).fill('Financial Analyst')
+        expect(page.get_by_role('heading', name='Automatically tailored resume')).to_be_visible()
+        expect(page.get_by_label('Formatted resume preview')).to_contain_text('Data & analytics: SQL')
         page.get_by_role('button', name='Analyze and tailor resume').click()
         expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
         expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)

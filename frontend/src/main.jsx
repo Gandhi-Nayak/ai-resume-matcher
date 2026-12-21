@@ -262,17 +262,25 @@ function Generator({onUse}) {
 function TailoringReview({tailoring, onConfirm, onOpen}) {
   if (!tailoring) return null;
   return <section className="panel">
-    <h3>Job-tailored resume</h3>
+    <h3>Automatically tailored resume</h3>
     <h4>Skills added to the Skills section</h4>
     {tailoring.addedSkills.length ? <ul>{tailoring.addedSkills.map(({skill, evidence}) =>
       <li key={skill}><strong>{skill}</strong><br/><small>{evidence || 'Confirmed by you'}</small></li>
     )}</ul> : <p>No skills were added.</p>}
+    {tailoring.supportedInProjects?.length > 0 && <>
+      <h4>Skills demonstrated in Projects</h4>
+      <ul>{tailoring.supportedInProjects.map(({skill,project,evidence})=>
+        <li key={skill}><strong>{skill}{project ? ` · ${project}` : ''}</strong><br/><small>{evidence}</small></li>
+      )}</ul>
+    </>}
     {tailoring.missingSkills.length > 0 && <>
-      <h4>Job skills to confirm</h4>
-      <p>Confirm a skill only if you can explain where you used it.</p>
-      <div className="actions">{tailoring.missingSkills.map(skill =>
-        <button key={skill} type="button" className="secondary" onClick={() => onConfirm(skill)}>Confirm and add {skill}</button>
-      )}</div>
+      <h4>Skills without evidence in this draft</h4>
+      <p>{tailoring.missingSkills.join(', ')}</p>
+      <details><summary>Add skills you can demonstrate</summary>
+        <div className="actions">{tailoring.missingSkills.map(skill =>
+          <button key={skill} type="button" className="secondary" onClick={() => onConfirm(skill)}>Confirm and add {skill}</button>
+        )}</div>
+      </details>
     </>}
     {onOpen && <>
       <ResumePreview text={tailoring.draft}/>
@@ -324,7 +332,11 @@ const targetTitle = titleOverride ?? inferTargetTitle(jd);
 function changeJobDescription(value) {setJd(value);setTitleOverride(null)}
 function changeTailoringJob(value) {
   changeJobDescription(value);
-  setDraft(current=>tailorResumeIntroduction(current,value,inferTargetTitle(value),resume||current));
+  setDraft(current=>{
+    if (!current.trim()) return current;
+    const introduction = tailorResumeIntroduction(current,value,inferTargetTitle(value),resume||current);
+    return value.trim().length >= 20 ? tailorExistingResume(introduction,value,inferTargetTitle(value)).draft : introduction;
+  });
   setRewrites([]);
 }
 function changeTargetTitle(value) {
@@ -346,11 +358,19 @@ useEffect(()=>()=>{if(printPreview)URL.revokeObjectURL(printPreview)},[printPrev
 useEffect(()=>{previewRequest.current=null;setPrintPreview('')},[draft,template,tab]);
 const matchTailoring = tailoring?.resume === resume && tailoring?.jd === jd && tailoring?.targetTitle === targetTitle ? tailoring : null;
 const currentBaseline = result?.inputResume === resume && result?.inputJd === jd ? result : null;
+useEffect(() => {
+  if (tab !== 'match' || resume.trim().length < 20 || jd.trim().length < 20) return;
+  setTailoring(current => {
+    if (current?.resume === resume && current.jd === jd && current.targetTitle === targetTitle) return current;
+    return {...tailorExistingResume(resume,jd,targetTitle),resume,jd,targetTitle};
+  });
+}, [tab,resume,jd,targetTitle]);
+
 function analyzeAndTailor() {
   run(async () => {
     const isSample = resume === sampleResume && jd === sampleJob;
     const match = await post(isSample ? '/match/preview' : '/match', {resume, jd});
-    const next = tailorExistingResume(resume, jd, targetTitle);
+    const next = matchTailoring ?? tailorExistingResume(resume, jd, targetTitle);
     setResult({...match, inputResume: resume, inputJd: jd});
     setTailoring({...next, resume, jd, targetTitle});
     setDraftMatch(null);
@@ -496,7 +516,7 @@ return <div className="app workspace-shell"><aside className="sidebar">
   setTab('optimize');
 }}/>}
 {tab==='compare'&&<><div className="two-col"><FileField label="Candidate A resume" value={resume} onChange={setResume}/><FileField label="Candidate B resume" value={other} onChange={setOther}/></div><FileField label="Shared job description" value={jd} onChange={changeJobDescription}/><button className="primary" disabled={busy||!resume.trim()||!other.trim()||!jd.trim()} onClick={()=>run(async()=>setComparison(await post('/compare',{candidate_a:resume,candidate_b:other,jd})))}>{busy?'Comparing...':'Compare candidates'} <Users size={17}/></button>{comparison&&<><p className="note">{comparison.disclaimer}</p><div className="two-col"><div><h2>Candidate A</h2><Score data={comparison.candidate_a}/></div><div><h2>Candidate B</h2><Score data={comparison.candidate_b}/></div></div></>}</>}
-{tab==='optimize'&&<><div className="two-col"><FileField label="Original resume" value={resume} onChange={v=>{setResume(v);if(!draft)setDraft(tailorResumeIntroduction(v,jd,targetTitle))}}/><FileField label="Target job description (optional for editing)" value={jd} onChange={changeTailoringJob}/></div><div className="field"><label htmlFor="tailoring-target-title">Target job title</label><input id="tailoring-target-title" maxLength={120} placeholder="Example: Data Analyst" value={targetTitle} onChange={event=>changeTargetTitle(event.target.value)}/></div><button className="secondary" onClick={()=>{setDraft(tailorExistingResume(resume, '', targetTitle).draft);setTailoring(null);setRewrites([]);setError('')}} disabled={!resume.trim()}>Load resume into editor</button>{(draft.trim()||resume.trim())&&<button className="primary" disabled={busy} onClick={optimizeCurrentDraft}>Structure and tailor current draft</button>}{jd.trim()&&resume.trim()&&<button className="secondary" disabled={busy} onClick={()=>run(async()=>{const text=optimizeCurrentDraft();setRewrites((await post('/rewrite',{resume:text,jd})).suggestions)})}>Generate AI-assisted rewrites</button>}{rewrites.length>0&&<section className="tips"><h3>Review suggested line edits</h3>{rewrites.map((item,i)=><div className="suggestion" key={i}><p><b>Original (line {item.line}):</b> {item.original}</p><p><b>Suggested:</b> {item.suggested}</p><small>JD overlap: {item.matched_requirements.join(', ')}</small><div><button className="secondary" onClick={()=>approveRewrite(item)}>Approve and apply</button><button className="secondary" onClick={()=>setRewrites(rewrites.filter(x=>x!==item))}>Reject</button></div></div>)}</section>}{jd.trim()&&resume.trim()&&<button className="secondary" onClick={()=>run(async()=>setResult({...await post('/match',{resume,jd}),inputResume:resume,inputJd:jd}))}>Get evidence-based suggestions</button>}{result&&<section className="tips"><h3>Suggested improvements</h3>{result.suggestions.map((x,i)=><p key={i}>{x}</p>)}</section>}<TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill}/>{draft.trim()&&<PortfolioProjects onTrack={trackPortfolio} key={jd} jd={jd} facts={draft} onAddPlan={idea=>{setDraft(current=>appendPlannedProject(current,idea));setRewrites([])}} onAdd={(title, details, month)=>{setDraft(current=>appendCompletedProject(current,title,details,month));setRewrites([])}}/>}<div className="resume-editor-layout"><div className="field"><label htmlFor="optimized-resume">Editable resume — review and approve all changes</label><textarea id="optimized-resume" rows={17} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Load your resume, then edit the content here..."/></div>{draft.trim()&&<ResumePreview text={draft} template={template}/>}</div>{draft.trim()&&<ResumeChat key={savedResumeId??'unsaved'} draft={draft} jd={jd} onApply={text=>{setDraft(text);setRewrites([])}}/>}<label htmlFor="export-template">Resume template</label><select id="export-template" value={template} onChange={event=>setTemplate(event.target.value)}><option value="classic">Classic</option><option value="compact">Compact</option><option value="early-career">Early career</option></select><p className="note">Review your skills and experience before exporting. PDF and DOCX use your selected template.</p><div className="actions"><button className="primary" disabled={!draft.trim()} onClick={()=>exportAs('docx')}><Download size={17}/> Export DOCX</button><button className="secondary" disabled={!draft.trim()} onClick={()=>exportAs('pdf')}><Download size={17}/> Export PDF</button><button className="secondary" disabled={!draft.trim()} onClick={()=>{
+{tab==='optimize'&&<><div className="two-col"><FileField label="Original resume" value={resume} onChange={v=>{setResume(v);if(!draft)setDraft(jd.trim().length>=20?tailorExistingResume(v,jd,targetTitle).draft:tailorResumeIntroduction(v,jd,targetTitle))}}/><FileField label="Target job description (optional for editing)" value={jd} onChange={changeTailoringJob}/></div><div className="field"><label htmlFor="tailoring-target-title">Target job title</label><input id="tailoring-target-title" maxLength={120} placeholder="Example: Data Analyst" value={targetTitle} onChange={event=>changeTargetTitle(event.target.value)}/></div><button className="secondary" onClick={()=>{setDraft(tailorExistingResume(resume, '', targetTitle).draft);setTailoring(null);setRewrites([]);setError('')}} disabled={!resume.trim()}>Load resume into editor</button>{(draft.trim()||resume.trim())&&<button className="primary" disabled={busy} onClick={optimizeCurrentDraft}>Structure and tailor current draft</button>}{jd.trim()&&resume.trim()&&<button className="secondary" disabled={busy} onClick={()=>run(async()=>{const text=optimizeCurrentDraft();setRewrites((await post('/rewrite',{resume:text,jd})).suggestions)})}>Generate AI-assisted rewrites</button>}{rewrites.length>0&&<section className="tips"><h3>Review suggested line edits</h3>{rewrites.map((item,i)=><div className="suggestion" key={i}><p><b>Original (line {item.line}):</b> {item.original}</p><p><b>Suggested:</b> {item.suggested}</p><small>JD overlap: {item.matched_requirements.join(', ')}</small><div><button className="secondary" onClick={()=>approveRewrite(item)}>Approve and apply</button><button className="secondary" onClick={()=>setRewrites(rewrites.filter(x=>x!==item))}>Reject</button></div></div>)}</section>}{jd.trim()&&resume.trim()&&<button className="secondary" onClick={()=>run(async()=>setResult({...await post('/match',{resume,jd}),inputResume:resume,inputJd:jd}))}>Get evidence-based suggestions</button>}{result&&<section className="tips"><h3>Suggested improvements</h3>{result.suggestions.map((x,i)=><p key={i}>{x}</p>)}</section>}<TailoringReview tailoring={matchTailoring} onConfirm={confirmTailoredSkill}/>{draft.trim()&&<PortfolioProjects onTrack={trackPortfolio} key={jd} jd={jd} facts={draft} onAddPlan={idea=>{setDraft(current=>appendPlannedProject(current,idea));setRewrites([])}} onAdd={(title, details, month)=>{setDraft(current=>appendCompletedProject(current,title,details,month));setRewrites([])}}/>}<div className="resume-editor-layout"><div className="field"><label htmlFor="optimized-resume">Editable resume — review and approve all changes</label><textarea id="optimized-resume" rows={17} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Load your resume, then edit the content here..."/></div>{draft.trim()&&<ResumePreview text={draft} template={template}/>}</div>{draft.trim()&&<ResumeChat key={savedResumeId??'unsaved'} draft={draft} jd={jd} onApply={text=>{setDraft(text);setRewrites([])}}/>}<label htmlFor="export-template">Resume template</label><select id="export-template" value={template} onChange={event=>setTemplate(event.target.value)}><option value="classic">Classic</option><option value="compact">Compact</option><option value="early-career">Early career</option></select><p className="note">Review your skills and experience before exporting. PDF and DOCX use your selected template.</p><div className="actions"><button className="primary" disabled={!draft.trim()} onClick={()=>exportAs('docx')}><Download size={17}/> Export DOCX</button><button className="secondary" disabled={!draft.trim()} onClick={()=>exportAs('pdf')}><Download size={17}/> Export PDF</button><button className="secondary" disabled={!draft.trim()} onClick={()=>{
   const requestId = Symbol();
   previewRequest.current = requestId;
   exportAs('pdf',requestId);

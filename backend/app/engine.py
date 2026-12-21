@@ -52,7 +52,7 @@ NEGATED_SKILL = re.compile(
     r"\b(?:no|not|never|without|lack(?:ed|ing)?|unfamiliar|haven.t|hasn.t|didn.t|learning|plan to learn)\b", re.I
 )
 ACTION_EVIDENCE = re.compile(
-    r"\b(?:built|created|developed|used|using|implemented|maintained|designed|deployed|automated|"
+    r"\b(?:built|created|developed|used|using|implemented|packaged|containerized|shipped|maintained|designed|deployed|automated|"
     r"analyzed|tested|configured|managed|wrote|delivered|integrated|migrated|debugged|worked|certified)\b", re.I
 )
 

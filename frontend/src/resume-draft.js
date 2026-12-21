@@ -258,7 +258,7 @@ export function candidateSkills(text) {
   sections.delete(proposedProjectsHeading);
   return detectedSkills(cleanLines([...sections.values()].flat().join('\n')).filter(line => !uncertainSkill.test(line)).join('\n'));
 }
-const skillEvidenceAction = /\b(?:used|using|built|created|developed|designed|implemented|managed|maintained|deployed|automated|analyzed|tested|configured|administered|worked|wrote|delivered|applied|programmed|trained|queried|integrated|migrated|debugged|proficient|certified)\b/i;
+const skillEvidenceAction = /\b(?:used|using|built|created|developed|designed|implemented|packaged|containerized|shipped|managed|maintained|deployed|automated|analyzed|tested|configured|administered|worked|wrote|delivered|applied|programmed|trained|queried|integrated|migrated|debugged|proficient|certified)\b/i;
 
 function readResume(text) {
   const groups = new Map();
@@ -383,12 +383,42 @@ export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
   const alreadyListed = detectedSkills(existing.filter(line => !uncertainSkill.test(line)).join('\n'));
+  const projectLines = groups.get('PROJECTS') ?? [];
+  const projectEvidence = [];
+  const structuredProjects = [];
+  let project = '';
+  for (const line of projectLines) {
+    if (!line.trim()) {
+      structuredProjects.push(line);
+      continue;
+    }
+    const text = line.replace(bulletPrefix, '').trim();
+    const labeled = !bulletPrefix.test(line) && text.match(/^([^:]{2,90}):\s+(.+)$/);
+    if (labeled && skillEvidenceAction.test(labeled[2]) && !uncertainSkill.test(labeled[2])) {
+      project = labeled[1];
+      const evidence = writeBullet(labeled[2]);
+      projectEvidence.push({project,evidence});
+      structuredProjects.push(project,`• ${evidence}`);
+      continue;
+    } else if (!uncertainSkill.test(text) && skillEvidenceAction.test(text)) {
+      projectEvidence.push({project, evidence:writeBullet(text)});
+    } else if (!bulletPrefix.test(line) && !labeled && !uncertainSkill.test(text)) {
+      project = text;
+    }
+    structuredProjects.push(line);
+  }
+  if (structuredProjects.length) groups.set('PROJECTS',structuredProjects);
+  const supportedInProjects = required.flatMap(key=>{
+    const proof = projectEvidence.find(item=>detectedSkills(item.evidence).includes(key));
+    return proof ? [{skill:skillName(key),...proof}] : [];
+  });
   const evidence = [...groups.entries()].filter(([key]) => !['header', 'SKILLS', 'PROFESSIONAL SUMMARY', 'LANGUAGES', proposedProjectsHeading].includes(key))
     .flatMap(([, lines]) => lines.map(line => line.replace(bulletPrefix, '')))
     .filter(line => !uncertainSkill.test(line) && skillEvidenceAction.test(line));
   const additions = required.filter(key => !alreadyListed.includes(key)).map(key => {
-    const line = evidence.find(text => detectedSkills(text).includes(key));
-    return { skill: skillName(key), evidence: line };
+    const skill = skillName(key);
+    const proof = supportedInProjects.find(item=>item.skill===skill);
+    return proof ?? {skill, evidence:evidence.find(text=>detectedSkills(text).includes(key))};
   });
   const addedSkills = additions.filter(entry => entry.evidence);
   const missingSkills = additions.filter(entry => !entry.evidence).map(entry => entry.skill);
@@ -400,7 +430,7 @@ export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(
     if (!content) return [];
     return [key === 'header' ? content : `${key}\n${content}`];
   }).join('\n\n');
-  return { draft, addedSkills, missingSkills };
+  return { draft, addedSkills, missingSkills, supportedInProjects };
 }
 
 function templateTextFromSections(sections) {
