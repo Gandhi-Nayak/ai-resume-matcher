@@ -303,8 +303,9 @@ function readResume(text) {
   return groups;
 }
 
-function tailorBullets(lines, required, section) {
-  const score = line => detectedSkills(line).filter(skill => required.includes(skill)).length;
+function tailorBullets(lines, required, section, {focus = '', limit} = {}) {
+  const score = line => detectedSkills(line).filter(skill => required.includes(skill)).length
+    + 1.25 * instructionRelevance(line, focus);
   const result = [];
   const isBullet = line => bulletPrefix.test(line) ||
     (['EXPERIENCE', 'PROJECTS', 'ADDITIONAL EXPERIENCE'].includes(section) &&
@@ -320,7 +321,7 @@ function tailorBullets(lines, required, section) {
     while (end < lines.length && isBullet(lines[end])) end++;
     const bullets = lines.slice(start, end).map(line => line.replace(bulletPrefix, ''));
     bullets.sort((a, b) => score(b) - score(a));
-    result.push(...bullets.map(line => `• ${writeBullet(line)}`));
+    result.push(...bullets.slice(0, limit ?? bullets.length).map(line => `• ${writeBullet(line)}`));
     start = end;
   }
   return result.join('\n').trim();
@@ -346,8 +347,9 @@ export function tailorResumeIntroduction(draft, jd, title = inferTargetTitle(jd)
   return tailorExistingResume(draft, jd, title).draft;
 }
 
-export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd)) {
+export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(jd), prompt = '') {
   const groups = readResume(resume);
+  const instructions = readInstructions(prompt);
   applyTargetTitle(groups, targetTitle);
   const required = detectedSkills(jd);
   const existing = groups.get('SKILLS') ?? [];
@@ -392,15 +394,30 @@ export function tailorExistingResume(resume, jd, targetTitle = inferTargetTitle(
   const addedSkills = additions.filter(entry => entry.evidence);
   const missingSkills = additions.filter(entry => !entry.evidence).map(entry => entry.skill);
   if (existing.length || addedSkills.length) groups.set('SKILLS', categorizeSkills(existing, addedSkills.map(entry => entry.skill)));
-  const order = ['header', 'PROFESSIONAL SUMMARY', 'SKILLS', ...[...groups.keys()].filter(key => !['header', 'PROFESSIONAL SUMMARY', 'SKILLS'].includes(key))];
+  const first = instructions.first === 'education' && !groups.has('EDUCATION')
+    ? 'EDUCATION & CERTIFICATIONS' : instructions.first.toUpperCase();
+  const order = unique(['header', first, 'PROFESSIONAL SUMMARY', 'SKILLS', ...groups.keys()]);
   const draft = order.flatMap(key => {
     const lines = groups.get(key) ?? [];
+    if (key === 'PROFESSIONAL SUMMARY' && instructions.noSummary) return [];
     const content = key === 'PROFESSIONAL SUMMARY' ? summaryParagraph(lines)
-      : key === proposedProjectsHeading ? lines.join('\n').trim() : tailorBullets(lines, required, key);
+      : key === proposedProjectsHeading ? lines.join('\n').trim()
+      : tailorBullets(lines, required, key, ['PROJECTS', 'EXPERIENCE', 'ADDITIONAL EXPERIENCE'].includes(key) ? instructions : undefined);
     if (!content) return [];
     return [key === 'header' ? content : `${key}\n${content}`];
   }).join('\n\n');
   return { draft, addedSkills, missingSkills, supportedInProjects };
+}
+
+export function editableResumeSections(text) {
+  return [...readResume(text)].map(([heading, lines]) => [heading, lines.join('\n').trim()]);
+}
+
+export function updateResumeSection(text, heading, content) {
+  const sections = new Map(editableResumeSections(text));
+  sections.set(heading, content);
+  return [...sections].filter(([, value])=>value.trim()).map(([key, value]) => key === 'header' ? value : `${key}\n${value}`)
+    .join('\n\n');
 }
 
 function templateTextFromSections(sections) {

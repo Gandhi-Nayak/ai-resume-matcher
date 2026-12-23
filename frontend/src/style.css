@@ -89,3 +89,80 @@
 .password-input button:focus-visible { outline: 2px solid #286ed8; outline-offset: 1px; }
 
 .resume-paper .resume-paper-headline { text-align: center; font-weight: 700; }
+
+.file-drop {
+  border: 1px dashed #8ca7cb;
+  border-radius: 8px;
+  padding: .45rem .65rem;
+}
+.file-drop.is-dragging, .file-drop:focus-within {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  background: #ebf3ff;
+}
+.resume-section-editor {
+  display: grid;
+  gap: .5rem;
+}
+.resume-section-editor details {
+  min-width: 0;
+  padding: .65rem .8rem;
+  background: #fff;
+  color: #17212d;
+  border: 1px solid #dbe5f0;
+  border-radius: 8px;
+}
+.resume-section-editor label {
+  display: block;
+  margin-top: .7rem;
+}
+.resume-section-editor textarea {
+  width: 100%;
+}
+.resume-keyword-count {
+  font-size: .9rem;
+  font-weight: 650;
+}
+.resume-template-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: .65rem;
+  margin-block: 1rem;
+  padding: .7rem 0 0;
+  border: 0;
+  min-width: 0;
+}
+.resume-template-gallery legend { font-weight: 650; }
+.resume-template-option {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  border: 1px solid #d1ddeb;
+  border-radius: 8px;
+  background: #fff;
+  color: #17212d;
+  padding: .55rem;
+  cursor: pointer;
+}
+.resume-template-option:has(input:checked) { border-color: #2563eb; background: #eff6ff; }
+.resume-template-swatch {
+  display: grid;
+  place-content: center stretch;
+  gap: 4px;
+  width: 68px;
+  height: 62px;
+  padding: 6px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  font: 8px Georgia, serif;
+  text-align: center;
+}
+.resume-template-swatch i { height: 1px; background: currentColor; opacity: .35; }
+.resume-template-swatch i:last-child { width: 68%; }
+.resume-template-option--compact .resume-template-swatch { font-family: Arial, sans-serif; gap: 3px; }
+.resume-template-option--early-career .resume-template-swatch { font-family: Arial, sans-serif; color: #214269; }
+.resume-template-option--editorial .resume-template-swatch, .resume-paper--editorial { color: #592f48; }
+.resume-template-option--slate .resume-template-swatch, .resume-paper--slate { color: #204b48; font-family: Arial, sans-serif; }
+.resume-paper--editorial { font-size: 15.5px; padding-inline: clamp(18px, 5vw, 52px); }
+.resume-paper--slate { font-size: 14px; }
+.resume-paper--slate .resume-paper-section { font-family: Arial, sans-serif; }

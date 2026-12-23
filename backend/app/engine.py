@@ -232,6 +232,8 @@ TEMPLATE_FORMATS = {
     'classic': ('Times New Roman', 'Times-Roman', 'Times-Bold', '#17212d', 11, 22, 50),
     'compact': ('Arial', 'Helvetica', 'Helvetica-Bold', '#17212d', 9.5, 18, 42),
     'early-career': ('Arial', 'Helvetica', 'Helvetica-Bold', '#214269', 11, 22, 50),
+    'editorial': ('Times New Roman', 'Times-Roman', 'Times-Bold', '#592f48', 11.5, 24, 56),
+    'slate': ('Arial', 'Helvetica', 'Helvetica-Bold', '#204b48', 10.5, 21, 46),
 }
 
 UNREADABLE_RESUME_GLYPHS = str.maketrans({"■": "?", "□": "?", "\ufffd": "?"})

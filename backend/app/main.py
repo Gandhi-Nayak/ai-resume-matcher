@@ -75,7 +75,7 @@ class GapInput(BaseModel):
 class ExportInput(BaseModel):
     text: str = Field(min_length=1, max_length=120000)
     format: Literal['pdf', 'docx']
-    template: Literal['classic', 'compact', 'early-career'] = 'classic'
+    template: Literal['classic', 'compact', 'early-career', 'editorial', 'slate'] = 'classic'
 
 @app.get('/api/health')
 def health():

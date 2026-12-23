@@ -60,14 +60,22 @@ def run(url):
         )
         resume = page.get_by_label('Candidate resume')
         expect(resume).to_have_value(re.compile('financial dashboards'))
-        page.get_by_label('Job description', exact=True).fill(
-            'Seeking Tableau and SQL experience to build financial dashboards and support reporting.'
-        )
+        job = 'Seeking Tableau and SQL experience to build financial dashboards and support reporting.'
+        transfer = page.evaluate_handle("""text => {
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([text], 'job.txt', {type: 'text/plain'}));
+            return transfer;
+        }""", job)
+        page.locator('.file-drop').nth(1).dispatch_event('drop', {'dataTransfer': transfer})
+        expect(page.get_by_label('Job description', exact=True)).to_have_value(job)
+        page.get_by_label('Tailoring instructions (optional)').fill('Put projects first')
         page.get_by_label('Target job title', exact=True).fill('Financial Analyst')
         expect(page.get_by_role('heading', name='Automatically tailored resume')).to_be_visible()
         tailored = page.locator('section').filter(has=page.get_by_role('heading', name='Automatically tailored resume'))
         expect(tailored.get_by_label('Formatted resume preview')).to_contain_text('Data & analytics: SQL')
         expect(tailored.get_by_label('Formatted resume preview')).to_contain_text(ORIGINAL_SUMMARY)
+        expect(tailored).to_contain_text('1 of 2 JD skill keywords matched')
+        expect(tailored.locator('.resume-paper-section').first).to_have_text('PROJECTS')
         page.get_by_role('button', name='Analyze and tailor resume').click()
         expect(page.get_by_role('heading', name='Before and after')).to_be_visible(timeout=30000)
         expect(page.get_by_text('missing → missing', exact=True)).to_be_visible(timeout=30000)
@@ -85,6 +93,12 @@ def run(url):
         expect(preview.get_by_text('PROFESSIONAL SUMMARY', exact=True).locator('xpath=following-sibling::*[1]')).to_have_text(
             ORIGINAL_SUMMARY
         )
+        page.get_by_text('Professional summary', exact=True).filter(visible=True).click()
+        summary_field = page.get_by_label('Professional summary text')
+        summary_field.fill('Updated summary from the section editor.')
+        expect(preview).to_contain_text('Updated summary from the section editor.')
+        summary_field.fill(ORIGINAL_SUMMARY)
+        summary_field.blur()
         expect(preview.get_by_text('SKILLS', exact=True).locator('xpath=following-sibling::*[1]')).to_contain_text('Python')
         expect(preview).not_to_contain_text('SKILLS SUMMARY')
         expect(preview).to_contain_text('Implemented authentication with Flask-Login and built bid tracking.')
@@ -93,8 +107,8 @@ def run(url):
         expect(page.get_by_role('textbox', name='Proposed version')).to_have_value(re.compile('Casey Sample'))
         expect(editor).to_have_value(re.compile('financial dashboards'))
         page.get_by_role('button', name='Discard proposal').click()
-        page.get_by_label('Resume template').select_option('early-career')
-        expect(page.locator('.resume-paper--early-career')).to_be_visible()
+        page.get_by_role('radio', name='Editorial serif').check()
+        expect(page.locator('.resume-paper--editorial')).to_be_visible()
         for fmt in ['PDF', 'DOCX']:
             with page.expect_download() as download:
                 page.get_by_role('button', name=f'Export {fmt}').click()
@@ -106,7 +120,7 @@ def run(url):
                 exported = '\n'.join(item.text for item in Document(download.value.path()).paragraphs)
             normalized = ' '.join(exported.split())
             assert f'PROFESSIONAL SUMMARY {ORIGINAL_SUMMARY}' in normalized
-            assert f'{ORIGINAL_SUMMARY} SKILLS' in normalized or f'{ORIGINAL_SUMMARY} EDUCATION' in normalized
+            assert f'{ORIGINAL_SUMMARY} SKILLS' in normalized
             assert 'SKILLS SUMMARY' not in exported
         page.get_by_role('button', name='Preview PDF page breaks').click()
         expect(page.get_by_title('PDF page preview')).to_be_visible(timeout=30000)
